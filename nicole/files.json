@@ -1,6 +1,6 @@
 {
  "from": "https://raw.githubusercontent.com/KumoYeen/Nicole/main/nicole/",
- "version": 1798216378,
+ "version": 1798219987,
  "files": {
   "audiobooks.py": "136b7a2352b37c5d774e45a8b1ccea256bf763f4d326f34defd87aa560941fe8",
   "brain.py": "2bae68a4543d58fe70cda083a11d315774ec8b535f1b92c4de323b37082117f4",
@@ -32,7 +32,8 @@
   "run.bat": "afe814519c5a622944b90127986c3a46e55a96d08581f34f8d2d59ba4167b8ba",
   "Setup.bat": "b0eaa8c8c6f3bc4e06fe850aac5929b93bfd275d04a41ce5a16546b7f75955af",
   "sheet.py": "76e7e812939a69a69d4ed2bdd7eeb9d814a45420fe41bb567bf8ff32a08fc016",
-  "songlines.py": "69b42c0732e4eb5ebee704f63743046259e867cceda8f47fc62cce7efb8ac9a5",
+  "songlines.py": "d6e7544c39489257cb56d5e49709a428dfd3f8e10e0c65adf65c0a251dd0d439",
+  "songvideo.py": "5c9b1676953c30ff4162ea7971da62484197a38e299143a9d07bb73767b12b06",
   "sounds/interrupted.wav": "4ec97f720f332291b7d4ef2fcd25e587e4308a879aba7758ecf1391b496c3ff3",
   "sounds/listening.wav": "e399372abb72fd8eb7b93d58673809620f6f22d10c426eecec8e96bfc2094b6e",
   "sounds/mhm.wav": "bd4c8783e147033f9f8b857c9c259d8439dfbedb54a433d2e88a3a9cf4b1b645",

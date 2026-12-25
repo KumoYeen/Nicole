@@ -104,7 +104,14 @@ def noelle(name, text):
             text = swap(text, old, new)
         text = swap(text, "new, length, way = None, VANISH, \"vanish\"", "new, length = None, VANISH")
         text = swap(text, "SPRAY = 64, 52        # room to the left of the bar and below it for loose blocks", "SPRAY = 0, 0")
-    if name == "songlines.py":
+    if name == "songlines.py":  # the videos and the glitch are Nicole's own
+        text = swap(text, "from songvideo import SongVideo, length\n", "")
+        text = between(text, "        self.video, self.videos", "        try:\n            if not FILE", "")
+        text = between(text, "                        self.videos = [", "                    at += EARLY", "")
+        text = between(text, "                else:\n                    self._play_video(None)", "                time.sleep(0.15", "")
+        text = swap(text, "(mine or self.videos) or self.video.wanted else 0.3)  # a video can start right with the song", "mine else 1)")
+        text = swap(text, "                self.video.stop()\n                time.sleep(10)\n        self.video.close()\n", "                time.sleep(10)\n")
+        text = between(text, "    def _play_video(", "    def _show(", "")
         text = between(text, "                                broken = ", "                                self._show(words, min(", "")
         text = between(text, "        words = re.sub(", "        print(f\"(Song line", "")
         text = between(text, "        if glitch:", "        self.overlay.show(words", "")
@@ -143,14 +150,14 @@ def build(who):
     files = {}
     for file in sorted(APP.rglob("*")):
         inside = file.relative_to(APP)
-        if not file.is_file() or {"installer", "mockups", "original", "__pycache__"} & set(inside.parts) or file.suffix == ".zip" \
+        if not file.is_file() or {"installer", "mockups", "original", "videos", "__pycache__"} & set(inside.parts) or file.suffix == ".zip" \
                 or file.name in ("files.json", "Song lines.txt", "nicole says the names.wav"):
             continue
         name, data = inside.as_posix(), file.read_bytes()
         if name in YOURS:  # only the explanation, not your names
             data = ("".join(line for line in data.decode().splitlines(True) if line.startswith("#") or not line.strip()).rstrip() + "\n").encode()
         if who == "noelle":
-            if inside.parts[0] == "faces" or name in ("pictures/crack.png", "sounds/swap.wav", "sounds/overclock.wav"):
+            if inside.parts[0] == "faces" or name in ("pictures/crack.png", "sounds/swap.wav", "sounds/overclock.wav", "songvideo.py"):
                 continue
             if inside.parent == Path(".") and file.suffix in (".py", ".ps1", ".bat", ".md", ".txt"):
                 data = noelle(name, data.decode()).encode()

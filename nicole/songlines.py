@@ -9,6 +9,7 @@ from pathlib import Path
 
 from liked import alike, short_names, simplify
 from spotify import card
+from songvideo import SongVideo, length
 
 FILE = Path(__file__).parent / "Song lines.txt"
 EARLY = 0.8  # seconds; the bar needs a moment to open
@@ -89,6 +90,7 @@ class SongLines:
     def __init__(self, music, overlay, player=None):
         self.music, self.overlay, self.player = music, overlay, player
         self.written, self.lines = None, []
+        self.video, self.videos, self.stopped = SongVideo(overlay), [], None  # when the music was paused
         try:
             if not FILE.exists():
                 FILE.write_text(HELP, encoding="utf-8")
@@ -120,6 +122,9 @@ class SongLines:
                             before = -1.0 if at < 3 else at  # a line at 0:00 counts too
                         song = title, artist, self.written
                         mine = sorted((when, last or 0, words) for wanted, when, last, words in self.lines if is_song(wanted, title, artist))
+                        self.videos = [(when, words[6:].strip()) for when, _, words in mine if words.lower().startswith("video:")]
+                        mine = [line for line in mine if not line[2].lower().startswith("video:")]
+                    self._play_video(at)
                     at += EARLY
                     if 0 < at - before < 4:  # more means you jumped ahead, less means you went back
                         for number, (when, last, words) in enumerate(mine):
@@ -131,14 +136,34 @@ class SongLines:
                                 self._show(words, min(starts[-1] + STAY, later[0] - when + 0.5 if later else 60), [began + s for s in starts],
                                            (title, began + max((getattr(self.player, "ends", None) or 0) - when, starts[-1] + 1)) if broken else None)
                     before = at
-                time.sleep(0.15 if now and mine else 1)
+                else:
+                    self._play_video(None)
+                time.sleep(0.15 if now and (mine or self.videos) or self.video.wanted else 0.3)  # a video can start right with the song
             except ImportError as error:
                 print(f"   Song lines don't work here: {error}")
                 return
             except Exception as error:  # nothing here is worth stopping for
                 print(f"   Couldn't show a song line: {type(error).__name__}: {error}")
                 self.player = None
+                self.video.stop()
                 time.sleep(10)
+        self.video.close()
+
+    def _play_video(self, at):
+        """Keep the video in time with the song, which is this far along. None means that nothing plays."""
+        now = time.perf_counter()
+        if at is None:
+            self.stopped = self.stopped or now
+            if now - self.stopped < 4:
+                self.video.pause()
+            else:
+                self.video.stop()
+            return
+        self.stopped = None
+        for when, file in self.videos:
+            if 0 <= at - when < length(file) - 0.7:  # it needs a moment to go away again
+                return self.video.play(file, now - (at - when))
+        self.video.stop()
 
     def _show(self, words, stay, times, glitch):
         """Only when the bar is free, or has a line or the song's name on it. She never cuts off an answer."""
