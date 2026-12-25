@@ -15,6 +15,7 @@ MIX = {"af_sarah": 0.25, "af_jessica": 0.25}  # other voices to mix in, with how
 SPEED = 1.0
 SOUNDS = Path(__file__).parent / "sounds"  # listening.wav plays when she wakes up; delete it for silence
 PRONUNCIATIONS = Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent) / "Pronunciations.txt"  # names she would get wrong
+KNOWN = {"noelle": "/noʊˈɛl/"}  # said like "no L"; Pronunciations.txt can change it
 MHM = "mhˈʌm."  # as sounds, because Kokoro spells out the letters of "Mhm"
 
 
@@ -216,9 +217,9 @@ def own_sounds():
     try:
         lines = PRONUNCIATIONS.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     except OSError:
-        return {}
+        lines = []
     pairs = [line.split("=", 1) for line in lines if "=" in line and not line.lstrip().startswith("#")]
-    return {name.strip().lower(): sound.strip() for name, sound in pairs if name.strip() and sound.strip(" /")}
+    return KNOWN | {name.strip().lower(): sound.strip() for name, sound in pairs if name.strip() and sound.strip(" /")}
 
 
 def names_in(names):

@@ -1,6 +1,6 @@
 {
  "from": "https://raw.githubusercontent.com/KumoYeen/Nicole/main/nicole/",
- "version": 1798220600,
+ "version": 1798220706,
  "files": {
   "audiobooks.py": "136b7a2352b37c5d774e45a8b1ccea256bf763f4d326f34defd87aa560941fe8",
   "brain.py": "2bae68a4543d58fe70cda083a11d315774ec8b535f1b92c4de323b37082117f4",
@@ -46,7 +46,7 @@
   "tray.py": "4f04eb281ce607c36ca5bccd34c345ae1022400d6df105a56625e31666dba7b9",
   "update.ps1": "1791926e2cb2d25248d4a8664cbccbd26ebfd67b4b1f98458bfa6ae676a072d7",
   "update.py": "5460b807c2c1b1a3b31898ac27edef08b37d9e4d161cd54b3b4b20bf0e215df3",
-  "voice.py": "28c746c52ea31c66e3063f885d00de27cc5a77bcb643fe668e18c4354a44d0e4",
+  "voice.py": "f060f2e1600ac152f21975ff50c07419f9748ae33ace6632ba3db19627396a09",
   "youtube.py": "369824c0cbbaeacb607c910de2dbb82ddf42673eebb5f5eb00aec99b168a9b72",
   "youtube_player.py": "3e11442e469cea471e0d10824fceda3cf1c559a396f8f224abad01e335a81efa"
  }
