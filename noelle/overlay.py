@@ -14,6 +14,7 @@ import math
 import queue
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 from pathlib import Path
 from types import SimpleNamespace
@@ -155,7 +156,9 @@ class Overlay:
         self._prepare_glass()
         self.text = np.zeros((self.h, self.w, 4), np.float32)
         self.icon, self.job, self.hide_at = None, None, None
-        self.faces = {file.stem: self._load_face(file) for file in FACES.glob("*.png")}
+        files = list(FACES.glob("*.png"))
+        with ThreadPoolExecutor(6) as several:  # one after the other takes over a second
+            self.faces = dict(zip([file.stem for file in files], several.map(self._load_face, files)))
         # What is on screen now, what it is changing from, and when that change began. None is an empty screen.
         self.look = self.old = self.sweep = None
         self.shown, self.scroll = False, None

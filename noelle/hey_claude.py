@@ -362,6 +362,7 @@ def listen(brain, icon=None, engines=None):
         print("Loading speech recognition...")
         engines = {}
     ears, voice = Ears(DATA, engines.get("ears")), Voice(DATA, engines.get("voice"))
+    before = engines.pop("overlay", None)  # the other one's bar, if it is still there
     overlay, dimmer = Overlay(), MusicDimmer(DATA)
     ears.echo.cross, ears.echo.power = engines.get("echo", (None, None))
     def leave():
@@ -425,16 +426,19 @@ def listen(brain, icon=None, engines=None):
     print(f"{'Or hold' if WAKE_WORD else 'Ready. Hold'} Ctrl+Alt+{HOTKEY_LETTER} while you speak.")
     if icon:
         icon.say('Listening for "Noelle"' if WAKE_WORD else f"Hold Ctrl+Alt+{HOTKEY_LETTER} to talk")
+    if before:
+        before.close()
     if swapped == "failed":
         overlay.show(f"I couldn't turn into {OTHER}", seconds=4, face="worried")
     elif swapped:
         overlay.show("Noelle", HELLO, seconds=3)
 
-    def make_room():
+    def make_room(bar_stays=False):
         icon.update.clear()
         ears.close()
-        overlay.close()
-        return {"ears": (ears.model, ears.wake_model), "voice": voice.kokoro, "echo": (ears.echo.cross, ears.echo.power)}
+        if not bar_stays:
+            overlay.close()
+        return {"overlay": overlay if bar_stays else None, "ears": (ears.model, ears.wake_model), "voice": voice.kokoro, "echo": (ears.echo.cross, ears.echo.power)}
 
     interruption, keep = None, False
     while True:
@@ -475,10 +479,9 @@ def listen(brain, icon=None, engines=None):
                 overlay.show(f"I couldn't get {OTHER}", seconds=4, face="worried")
                 continue
             print(f"(Turning into {OTHER})")
-            goodbye(wait=False, sound="swap.wav")  # goes on until the other one is here
-            overlay.hide()
-            time.sleep(0.7)  # until she's gone
-            return make_room()
+            overlay.show("Overclock", seconds=6)
+            time.sleep(0.4)  # until the bar has changed
+            return make_room(bar_stays=True)
         overlay.think()
         song_name, naming = nicknames.wants_song_name(text, spotify.knows_song), None
         if not song_name:

@@ -350,6 +350,23 @@ def continue_from(old):
     return brain
 
 
+def arrive(overlay, before):
+    """Nicole takes over from Noelle: her bar glitches, and falls apart into Nicole's."""
+    overlay.calm, began = True, time.perf_counter()
+    overlay.show("Overclock", seconds=10, face="guest", glitch=float("inf"))  # looks just like Noelle's bar, and covers it
+    while not getattr(overlay, "shown", False) and time.perf_counter() - began < 5:
+        time.sleep(0.005)
+    glitch, ends = overlay.glitch, time.perf_counter() + 1.3
+    if glitch:
+        glitch.times, glitch.ends = [ends - 1.3], ends
+    before.close()
+    goodbye(wait=False, sound="overclock.wav")
+    time.sleep(max(0, ends - time.perf_counter()))
+    if glitch and overlay.glitch is glitch:  # not if you already said something to her
+        overlay.calm = False
+        overlay.show("Nicole", HELLO, seconds=3, casual=True)
+
+
 def listen(brain, icon=None, engines=None):
     """Listen and answer. Only returns to make room for changed code, with the engines that are worth keeping."""
     swapped = getattr(update, "swapped", False)
@@ -362,7 +379,8 @@ def listen(brain, icon=None, engines=None):
         print("Loading speech recognition...")
         engines = {}
     ears, voice = Ears(DATA, engines.get("ears")), Voice(DATA, engines.get("voice"))
-    overlay, dimmer = Overlay(), MusicDimmer(DATA)
+    before = engines.pop("overlay", None)  # the other one's bar, if it is still there
+    overlay, dimmer = Overlay(before and before.faces.get("happy")), MusicDimmer(DATA)
     ears.echo.cross, ears.echo.power = engines.get("echo", (None, None))
     def leave():
         if icon and icon.update.is_set():
@@ -425,16 +443,21 @@ def listen(brain, icon=None, engines=None):
     print(f"{'Or hold' if WAKE_WORD else 'Ready. Hold'} Ctrl+Alt+{HOTKEY_LETTER} while you speak.")
     if icon:
         icon.say('Listening for "Nicole"' if WAKE_WORD else f"Hold Ctrl+Alt+{HOTKEY_LETTER} to talk")
+    if before and swapped is True:
+        threading.Thread(target=arrive, args=(overlay, before), daemon=True).start()
+    elif before:
+        before.close()
     if swapped == "failed":
         overlay.show(f"I couldn't turn into {OTHER}", seconds=4, face="worried")
-    elif swapped:
+    elif swapped and not before:
         overlay.show("Nicole", HELLO, seconds=3)
 
-    def make_room():
+    def make_room(bar_stays=False):
         icon.update.clear()
         ears.close()
-        overlay.close()
-        return {"ears": (ears.model, ears.wake_model), "voice": voice.kokoro, "echo": (ears.echo.cross, ears.echo.power)}
+        if not bar_stays:
+            overlay.close()
+        return {"overlay": overlay if bar_stays else None, "ears": (ears.model, ears.wake_model), "voice": voice.kokoro, "echo": (ears.echo.cross, ears.echo.power)}
 
     interruption, keep = None, False
     while True:

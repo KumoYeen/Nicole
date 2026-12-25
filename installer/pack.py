@@ -81,6 +81,9 @@ def noelle(name, text):
         text = re.sub(r"(?m)^(?:BLOCK|GREENS) = .*\n", "", text)
         text = re.sub(r", way = (APPEAR|SWAP|OPEN|VANISH|GLITCH_SWAP), \"\w+\"", r" = \1", text)
         # The glitch and the crack are Nicole's own.
+        text = swap(text, "def __init__(self, guest=None):", "def __init__(self):")
+        text = between(text, "        self.guest = ", "        self.jobs = ", "")
+        text = swap(text, " | self.guest", "")
         text = between(text, "CRACK = ", "GLITCH, GLITCH_BLOCK", "")
         text = between(text, "        self.cracked, self.calm", "        self.heard = ", "")
         text = between(text, "    def crack(", "    def bubble(", "")
@@ -111,9 +114,13 @@ def noelle(name, text):
             text = swap(text, old, new)
     if name == "hey_claude.py":  # how she turns into Nicole
         text = swap(text, 'OTHER, HELLO = "Noelle", "Back at full speed."', 'OTHER, HELLO = "@@OTHER@@", "Oh! Um, hi there!"')
-        # The crack is only for the Thorn Ring.
-        text = between(text, '            overlay.calm = True', "            goodbye(wait=False, sound=", "")
-        text = swap(text, "            time.sleep(1.1)  # then the ominous part begins\n", "")
+        # Nicole's bar cracks and fades. Noelle's stays, and Nicole glitches it into hers.
+        text = between(text, "            overlay.calm = True\n            overlay.show(\"Thorn", "        overlay.think()\n        song_name",
+                       "            overlay.show(\"Overclock\", seconds=6)\n            time.sleep(0.4)  # until the bar has changed\n            return make_room(bar_stays=True)\n")
+        text = between(text, "def arrive(", "def listen(", "")
+        text = swap(text, "Overlay(before and before.faces.get(\"happy\"))", "Overlay()")
+        text = between(text, "    if before and swapped is True:", "        before.close()\n    if swapped ==", "    if before:\n")
+        text = swap(text, "    elif swapped and not before:", "    elif swapped:")
         text = between(text, "SWAP = re.compile(", "IN_TRAY = ", 'SWAP = re.compile(r"(?:go |activate |now )?over[ -]?clock(?:ed|ing)?(?: yourself| mode| now)?", re.I)\n')
     if name == "jokes.py":
         text = swap(text, "What do you call a lynx in a computer? Me. That was not a joke, I am simply proud of it.",
@@ -143,7 +150,7 @@ def build(who):
         if name in YOURS:  # only the explanation, not your names
             data = ("".join(line for line in data.decode().splitlines(True) if line.startswith("#") or not line.strip()).rstrip() + "\n").encode()
         if who == "noelle":
-            if inside.parts[0] == "faces" or name == "pictures/crack.png":
+            if inside.parts[0] == "faces" or name in ("pictures/crack.png", "sounds/swap.wav", "sounds/overclock.wav"):
                 continue
             if inside.parent == Path(".") and file.suffix in (".py", ".ps1", ".bat", ".md", ".txt"):
                 data = noelle(name, data.decode()).encode()
@@ -153,7 +160,6 @@ def build(who):
         files["faces/happy.png"] = (HERE / "noelle" / "happy.png").read_bytes()
         files["faces/tray.ico"] = (HERE / "noelle" / "tray.ico").read_bytes()
         files["sounds/listening.wav"] = (HERE / "noelle" / "listening.wav").read_bytes()  # when she hears her name
-        files["sounds/swap.wav"] = (HERE / "noelle" / "swap.wav").read_bytes()  # when she turns into Nicole
     listed = {name: hashlib.sha256(data).hexdigest() for name, data in files.items() if name not in YOURS}
     files["files.json"] = json.dumps({"from": f"{WEB}{who}/", "version": int(time.time()), "files": listed}, indent=1).encode()
     return files

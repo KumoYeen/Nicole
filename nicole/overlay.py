@@ -14,6 +14,7 @@ import math
 import queue
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 from pathlib import Path
 from types import SimpleNamespace
@@ -75,7 +76,8 @@ class Bitmap:
 
 
 class Overlay:
-    def __init__(self):
+    def __init__(self, guest=None):
+        self.guest = {"guest": guest} if guest else {}  # Noelle's face, when she is about to turn into Nicole
         self.jobs = queue.Queue()
         self.look, self.closed = None, False
         self.casual = False  # whether what's on screen may make way for a song line; "line" when it is one
@@ -166,7 +168,9 @@ class Overlay:
         self._prepare_glass()
         self.text = np.zeros((self.h, self.w, 4), np.float32)
         self.icon, self.job, self.hide_at = None, None, None
-        self.faces = {file.stem: self._load_face(file) for file in FACES.glob("*.png")}
+        files = list(FACES.glob("*.png"))
+        with ThreadPoolExecutor(6) as several:  # one after the other takes over a second
+            self.faces = dict(zip([file.stem for file in files], several.map(self._load_face, files))) | self.guest
         self._prepare_blocks()
         # What is on screen now, what it is changing from, and when that change began. None is an empty screen.
         self.look = self.old = self.sweep = None
@@ -284,7 +288,7 @@ class Overlay:
     def _apply(self, job, now):
         """Start changing to a new look."""
         old, self.hide_at = self.look, None
-        falling_apart = bool(self.glitch and old and old.ticker and self.casual is True and job)  # into the next song
+        falling_apart = bool(self.glitch and old and (old.ticker or old.face == "guest") and self.casual is True and job)  # into the next song
         if falling_apart:
             self.glitch.left = now
         else:
@@ -315,6 +319,8 @@ class Overlay:
                 new.ticker = ticker
                 if ticker and glitch:
                     ticker.glitch, self.glitch = True, SimpleNamespace(times=words, ends=glitch, left=None)
+                elif glitch:
+                    self.glitch = SimpleNamespace(times=[now], ends=glitch, left=None)
                 new.scroll = self.scroll
                 if new.scroll:
                     new.scroll.spoken = spoken
@@ -417,7 +423,7 @@ class Overlay:
     def _draw_sweep(self, canvas, bar, now):
         """Change from the old look to the new one, block by block."""
         if self.calm:
-            part = min(max((now - self.sweep.began) / 0.4, 0), 1)
+            part = min(max((now - self.sweep.began) / 0.4, 0), 1) if self.old else 1
             before, after = (self._compose(look, self.behind_now, now) for look in (self.old, self.look))
             bar[:] = before * (1 - part) + after * part
             return
