@@ -80,7 +80,13 @@ def noelle(name, text):
 """, "")
         text = re.sub(r"(?m)^(?:BLOCK|GREENS) = .*\n", "", text)
         text = re.sub(r", way = (APPEAR|SWAP|OPEN|VANISH|GLITCH_SWAP), \"\w+\"", r" = \1", text)
-        # The glitch is Nicole's own.
+        # The glitch and the crack are Nicole's own.
+        text = between(text, "CRACK = ", "GLITCH, GLITCH_BLOCK", "")
+        text = between(text, "        self.cracked, self.calm", "        self.heard = ", "")
+        text = between(text, "    def crack(", "    def bubble(", "")
+        text = swap(text, " or self.cracked) else 0.033", ") else 0.033")
+        text = between(text, "        if self.cracked and look.text", "        picture[:, look.start:, :3]", "")
+        text = between(text, "    def _draw_crack(", "    def _glitch_power(", "")
         text = between(text, "GLITCH, GLITCH_BLOCK", "WORD = 0.16", "")
         text = between(text, "    def _glitch_power(", "    def _prepare_words(", "")
         text = between(text, "        falling_apart = bool(", "        if job is None:\n            if not old:", "")
@@ -105,6 +111,9 @@ def noelle(name, text):
             text = swap(text, old, new)
     if name == "hey_claude.py":  # how she turns into Nicole
         text = swap(text, 'OTHER, HELLO = "Noelle", "Back at full speed."', 'OTHER, HELLO = "@@OTHER@@", "Oh! Um, hi there!"')
+        # The crack is only for the Thorn Ring.
+        text = between(text, '            overlay.calm = True', "            goodbye(wait=False, sound=", "")
+        text = swap(text, "            time.sleep(1.1)  # then the ominous part begins\n", "")
         text = between(text, "SWAP = re.compile(", "IN_TRAY = ", 'SWAP = re.compile(r"(?:go |activate |now )?over[ -]?clock(?:ed|ing)?(?: yourself| mode| now)?", re.I)\n')
     if name == "jokes.py":
         text = swap(text, "What do you call a lynx in a computer? Me. That was not a joke, I am simply proud of it.",
@@ -134,7 +143,7 @@ def build(who):
         if name in YOURS:  # only the explanation, not your names
             data = ("".join(line for line in data.decode().splitlines(True) if line.startswith("#") or not line.strip()).rstrip() + "\n").encode()
         if who == "noelle":
-            if inside.parts[0] == "faces":
+            if inside.parts[0] == "faces" or name == "pictures/crack.png":
                 continue
             if inside.parent == Path(".") and file.suffix in (".py", ".ps1", ".bat", ".md", ".txt"):
                 data = noelle(name, data.decode()).encode()

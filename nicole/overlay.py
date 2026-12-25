@@ -31,6 +31,8 @@ STAY = 2.5            # seconds a message stays after its last word
 GREETING, GREETING_WIDTH = "What can I help you with?", 330
 # The wave that moves with your voice. For Siri's own colours: (40, 120, 255), (255, 45, 85), (50, 215, 130)
 WAVE = np.array([(20, 190, 95), (150, 240, 60), (30, 200, 215)], np.float32) / 255  # red, green, blue
+CRACK = Path(__file__).parent / "pictures" / "crack.png"  # its four steps, side by side
+CRACK_SIZE, CRACK_STEPS = 2, (0.0, 0.1, 0.2, 0.32)  # how much larger than the picture, and when each step shows
 GLITCH, GLITCH_BLOCK, GLITCH_SWAP = 1.0, 5.55, 0.2  # how strong: 0.5 is light, 1.8 is wild; block size; seconds
 GLITCH_COLOURS = np.array([(98, 184, 31), (143, 240, 77), (221, 255, 201)], np.float32) / 255  # blue, green, red
 WORD = 0.16           # seconds a word of a song line takes to scroll in
@@ -78,6 +80,7 @@ class Overlay:
         self.look, self.closed = None, False
         self.casual = False  # whether what's on screen may make way for a song line; "line" when it is one
         self.kept, self.glitch = (None, None), None
+        self.cracked, self.calm = None, False  # when the bar cracked, and whether it just fades, without blocks
         self.heard = collections.deque(maxlen=40)  # how loud it was, and when to show that
         self.spoken = {}  # when each word of the message is spoken, by its number
         self.spoken_until = 0.0
@@ -86,6 +89,10 @@ class Overlay:
     def close(self):
         """Take the bar away for good, to make room for a new one."""
         self.closed = True
+
+    def crack(self):
+        """Crack the glass, for the Thorn Ring."""
+        self.cracked = time.perf_counter()
 
     def bubble(self, face="happy"):
         """Open with a wave that moves with your voice, while listening."""
@@ -174,7 +181,7 @@ class Overlay:
             self._tick()
             while user32.PeekMessageW(ctypes.byref(note), None, 0, 0, 1):
                 user32.DispatchMessageW(ctypes.byref(note))
-            wait = 0.016 if self.sweep or self.look and (self.look.scroll or self.look.wave or self.look.ticker or self.glitch) else 0.033
+            wait = 0.016 if self.sweep or self.look and (self.look.scroll or self.look.wave or self.look.ticker or self.glitch or self.cracked) else 0.033
             time.sleep(max(0.004, wait - (time.perf_counter() - began)))
 
     def _px(self, n):
@@ -400,12 +407,20 @@ class Overlay:
                 logo = self._burst(self._px(30), (now * 1.6) % 1 if look.busy else 0)
         size, edge = logo.shape[0], (self.h - logo.shape[0]) // 2
         self._blend(inside[edge:edge + size, edge:edge + size], logo)
+        if self.cracked and look.text is not None:
+            self._draw_crack(inside, now)
+            self._blend(inside, look.text[:, :look.width])  # still readable
         picture[:, look.start:, :3] = glass * mask
         picture[:, look.start:, 3:] = mask + look.shadow
         return picture
 
     def _draw_sweep(self, canvas, bar, now):
         """Change from the old look to the new one, block by block."""
+        if self.calm:
+            part = min(max((now - self.sweep.began) / 0.4, 0), 1)
+            before, after = (self._compose(look, self.behind_now, now) for look in (self.old, self.look))
+            bar[:] = before * (1 - part) + after * part
+            return
         age = now - self.sweep.began - self.sweep.when
         spread = lambda blocks: blocks.take(self.rows, axis=0).take(self.columns, axis=1)  # from blocks to pixels
         bar[:] = self.sweep.before
@@ -583,6 +598,16 @@ class Overlay:
         layer[..., :3] = letters[..., None]
         layer[..., 3] = letters + shade * (1 - letters)
         return layer
+
+    def _draw_crack(self, inside, now):
+        """The crack spreads from the middle, and stays inside the glass."""
+        larger = max(1, round(CRACK_SIZE * self.scale))
+        strip = Image.open(CRACK)
+        step, width = sum(now - self.cracked >= when for when in CRACK_STEPS) - 1, strip.width // len(CRACK_STEPS)
+        picture = strip.crop((step * width, 0, (step + 1) * width, strip.height)).resize((width * larger, strip.height * larger), Image.NEAREST)
+        whole = Image.new("RGBA", (inside.shape[1], inside.shape[0]))
+        whole.paste(picture, ((whole.width - picture.width) // 2, (whole.height - picture.height) // 2))
+        self._blend(inside, self._to_layer(whole))
 
     def _glitch_power(self, now):
         """How broken the bar is: a burst at each word, more and more towards the end of the song, and settling after it."""

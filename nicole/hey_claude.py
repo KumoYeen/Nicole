@@ -475,7 +475,12 @@ def listen(brain, icon=None, engines=None):
                 overlay.show(f"I couldn't get {OTHER}", seconds=4, face="worried")
                 continue
             print(f"(Turning into {OTHER})")
+            overlay.calm = True
+            overlay.show("Thorn Ring", seconds=30, face="unamused")
+            time.sleep(0.5)  # until the bar has changed
+            overlay.crack()  # it is whole at the loudest moment of the sound
             goodbye(wait=False, sound="swap.wav")  # goes on until the other one is here
+            time.sleep(1.1)  # then the ominous part begins
             overlay.hide()
             time.sleep(0.7)  # until she's gone
             return make_room()
