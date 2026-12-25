@@ -130,7 +130,7 @@ def noelle(name, text):
     if name == "hey_claude.py":  # how she turns into Nicole
         text = swap(text, 'OTHER, HELLO = "Noelle", "Back at full speed."', 'OTHER, HELLO = "@@OTHER@@", "Oh! Um, hi there!"')
         # Nicole's bar cracks and fades. Noelle's stays, and Nicole glitches it into hers.
-        text = between(text, "            overlay.calm = True\n            overlay.show(\"Thorn", "        overlay.think()\n        song_name",
+        text = between(text, "            overlay.calm = True\n            overlay.show(\"Thorn", "        told = TIMERS.answer(text)",
                        "            overlay.show(\"Overclock\", seconds=6)\n            time.sleep(0.4)  # until the bar has changed\n            return make_room(bar_stays=True)\n")
         text = between(text, "def arrive(", "def listen(", "")
         text = swap(text, "Overlay(before and before.faces.get(\"happy\"))", "Overlay()")
@@ -138,6 +138,7 @@ def noelle(name, text):
         text = swap(text, "    elif swapped and not before:", "    elif swapped:")
         text = between(text, "SWAP = re.compile(", "IN_TRAY = ", 'SWAP = re.compile(r"(?:go |activate |now )?(?:over|oh?ver)[ -]?(?:c?lock|cloak|clog|glock|clark)(?:ed|ing|s)?(?: yourself| mode| now| please)?(?: over[ -]?clock)?", re.I)\n')
         text = swap(text, '(SWAP_HINT if icon else "") + ', "")
+        assert all(part in text for part in ("TIMERS.answer(", "TIMERS.take(", "INBOX.answer(", "overlay.think()"))  # nothing else was cut
     if name == "voice.py":  # close to Nicole's voice, but a little brighter
         text = swap(text, "MIX = {}  # other", 'MIX = {"af_sarah": 0.25, "af_jessica": 0.25}  # other')
     if name == "jokes.py":

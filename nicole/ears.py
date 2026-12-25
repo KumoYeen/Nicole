@@ -38,7 +38,8 @@ WAKE = re.compile(r"\b(?:hey|hay|hei|hey,? hey)[\s,.!-]+(?:nicole?s?|nichole?|ni
                   r"quad|claw|clog|claudia|cloth)\b[\s,.!?:;-]*", re.I)
 
 # Just "Nicole" works too, but only as the first word after a pause, and not when someone is talking about a Nicole.
-NAME = re.compile(r"^\W*(?:(?:okay|ok|yo|um+|uh+)\W+)?(?:nicole?|nichole?|nicolle|nikole?|nick cole)\b(?!['’])[\s,.!?:;-]*", re.I)
+# "Nicole, six minute timer" can sound like "Nicole's six minute timer".
+NAME = re.compile(r"^\W*(?:(?:okay|ok|yo|um+|uh+)\W+)?(?:nicole?|nichole?|nicolle|nikole?|nick cole)\b(?:['’]s(?=.{1,40}\btimer\b)|(?!['’]))[\s,.!?:;-]*", re.I)
 ABOUT_HER = re.compile(r"(?:is|isn't|was|wasn't|has|hasn't|had|does|doesn't|did|didn't|said|says|told|thinks|thought|"
                        r"wants|wanted|likes|liked|loves|went|goes|got|gets|came|comes|made|makes|knows|knew|looks|"
                        r"and|or|but|from|with|just|also|really|always|never|here|will|won't|would|kidman|scherzinger|"
@@ -84,6 +85,7 @@ class Ears:
             self.model, self.wake_model = models
         else:
             self._load_models()
+        self.always = lambda: None  # the same, but also while someone is talking
         self.leave = lambda: None  # may raise something to stop waiting for her name
         self.voice_detector = get_vad_model()
         self.sound = queue.Queue()
@@ -197,6 +199,7 @@ class Ears:
         Returns "" if nothing was asked, or None if it was a false alarm. keep also listens to what was said just before."""
         if not WAKE_WORD:
             while not self.hotkey_pressed():
+                self.always()
                 self.leave()
                 time.sleep(0.02)
             self.open_microphone()
@@ -214,6 +217,7 @@ class Ears:
         since_check, was_talking, pause, spoken, lead_in = 0, False, WAKE_WINDOW, 0, 0
         while True:
             recent.append(self._next_block())
+            self.always()
             if len(recent) < 6 or not self._is_speech(recent):  # not in the middle of a sentence
                 self.leave()
             if self.hotkey_pressed():

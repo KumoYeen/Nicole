@@ -34,6 +34,8 @@ class Voice:
         self.listening_sound = read_wav(listening) if listening.exists() else None
         interrupted = SOUNDS / "interrupted.wav"  # plays when you cut her off
         self.interrupted_sound = read_wav(interrupted) if interrupted.exists() else self.listening_sound
+        ring = SOUNDS / "timer.wav"
+        self.ring_sound = read_wav(ring) if ring.exists() else self.listening_sound
         self.played = []  # (when, sound, rate) of what she is saying now, to tell it from your voice
         model, voices = data_folder / "kokoro/kokoro-v1.0.onnx", data_folder / "kokoro/voices-v1.0.bin"
         self.kokoro = self.windows = None
@@ -104,6 +106,23 @@ class Voice:
             if not playing and time.perf_counter() >= self.chime_ends:
                 return
             time.sleep(0.01)
+
+    def ring(self):
+        """Play the sound of a timer. It can be interrupted, just like when she talks."""
+        self._wait()
+        if self.ring_sound:
+            try:
+                self._play(*self.ring_sound)
+            except sd.PortAudioError as error:
+                print(f"   Couldn't ring: {error}")
+
+    def wait(self, seconds):
+        """Wait until so long after the last sound began. Raises Interrupted if you cut in."""
+        until = max(self.started, time.perf_counter() - seconds) + seconds
+        self._wait()
+        while time.perf_counter() < until:
+            self._wait()
+            time.sleep(0.02)
 
     def hush(self):
         """Stop talking at once, without a click. Can be called from anywhere."""

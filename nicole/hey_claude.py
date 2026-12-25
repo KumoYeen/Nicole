@@ -50,6 +50,7 @@ import quick
 import rules
 import sheet
 import songlines
+import timers
 from brain import make_brain
 from ears import HOTKEY_LETTER, WAKE_WORD, Ears, MusicDimmer
 from liked import alike, simplify
@@ -117,6 +118,7 @@ RULES = rules.Rules()
 SHEET = sheet.Sheet(DATA, RULES)
 FL = flstudio.Manual(DATA)
 INBOX = inbox.Inbox(DATA)
+TIMERS = timers.Timers(DATA)
 
 
 def ask_brain(brain, text):
@@ -397,7 +399,8 @@ def listen(brain, icon=None, engines=None):
     def leave():
         if icon and icon.update.is_set():
             raise update.Wanted
-    ears.leave = leave
+        TIMERS.check()
+    ears.leave, ears.always = leave, lambda: TIMERS.check(overlay, late=3)  # a TV that talks on and on doesn't hold it back
     ears.also_listen_for = lambda: (SWAP_HINT if icon else "") + audiobooks.listen_for() + FL.listen_for() + SHEET.listen_for()
     ears.on_sound = overlay.hear
     spotify = brain.spotify
@@ -422,8 +425,8 @@ def listen(brain, icon=None, engines=None):
         voice.chime(interrupted=True)
         dimmer.dim()
 
-    def talk(saying, say):
-        """Say something that you can interrupt. Returns a function that gets your new request if you did, or None."""
+    def talk(saying, say, rings=False):
+        """Say something that you can interrupt, or ring. Returns a function that gets your new request if you did, or None."""
         voice.ready()
         voice.listen_for_key = ears.hotkey_pressed
         watch = ears.watch(saying, lambda: voice.played, voice.hush)
@@ -446,7 +449,7 @@ def listen(brain, icon=None, engines=None):
         print("(You interrupted her.)")
         if not (watch and watch.heard):
             return lambda: ears.held_request(cut_off)
-        if watch.only_quiet:
+        if watch.only_quiet and not rings:  # she doesn't mind when you stop a timer
             cut_off()
         return lambda: ears.rest_of(watch, cut_off, voice.mhm)
 
@@ -478,6 +481,8 @@ def listen(brain, icon=None, engines=None):
             keep = False
         except update.Wanted:
             return make_room()
+        except timers.Due:
+            text = timers.Due
         except sd.PortAudioError as error:
             print(f"Microphone problem, trying again: {error}")
             ears.close_microphone()
@@ -491,6 +496,14 @@ def listen(brain, icon=None, engines=None):
         finally:
             dimmer.restore()
         was_cut_off, interruption = bool(interruption), None
+        if text is timers.Due:
+            title, below, say, goes_on = TIMERS.take()
+            print(f"({below}: {title})")
+            overlay.show(title, below, seconds=timers.RING_FOR + 30 if goes_on else 12)
+            interruption = talk(say, lambda: timers.ring(voice, say, goes_on), rings=True)
+            if goes_on and not interruption:
+                overlay.hide()
+            continue
         if not text:
             if text is None:
                 if was_cut_off:
@@ -520,6 +533,14 @@ def listen(brain, icon=None, engines=None):
             overlay.hide()
             time.sleep(0.7)  # until she's gone
             return make_room()
+        told = TIMERS.answer(text)
+        if told:
+            title, below, speak = told
+            print(f"Nicole: {title}{below and ' · '}{below}")
+            overlay.show(title, below, seconds=max(4, len(title) / 12), face=("wonder" if "?" in title else "happy") if speak else "wink")
+            if speak:
+                interruption = talk(title, lambda: voice.say(title, overlay.follow))
+            continue
         overlay.think()
         song_name, naming = nicknames.wants_song_name(text, spotify.knows_song), None
         if not song_name:

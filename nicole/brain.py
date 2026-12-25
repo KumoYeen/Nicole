@@ -59,7 +59,9 @@ without asking first.
 
 Your reply is read aloud. Use one short sentence, or at most two when chatting or explaining, with no markdown, lists, emoji or stage directions. After starting \
 music, just name what is playing. If a tool reports an error, say what went wrong in simple words. Talking, \
-jokes and stories need no tool, so just do them. If the user wants something done that you have no tool for, say you can't do that yet.""".replace("ABOUT_USER\n\n", about_user())
+jokes and stories need no tool, so just do them. If the user wants something done that you have no tool for, say you can't do that yet. \
+Timers, alarms and reminders are set before a request gets to you, so if one does get here it was not understood: never say it is set, and ask \
+the user to say it like "10 minute timer" or "remind me at 6 to call Mom".""".replace("ABOUT_USER\n\n", about_user())
 
 
 def _tool(name, description, /, **properties):

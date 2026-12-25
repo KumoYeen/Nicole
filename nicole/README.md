@@ -68,6 +68,9 @@ To test without a microphone, run `run.bat --type`.
 - Your own lines can show in the bar at a moment you pick in a song: click her icon, then **Song lines**, and write `song | time | line`.
   The words scroll by one at a time. `1:05-1:07` also says when the last word comes.
   `glitch: ...` breaks up into the next song. `wild glitch cat.png: Hey Hey` is wilder, with `pictures/cat.png` jumping on each word.
+- Timers, alarms and reminders: "10 minute timer", "pasta timer for 8 minutes", "wake me up at 7", "remind me at 6 to call Mom", "how much time
+  is left?", "add 5 minutes", "cancel the timer". When it rings, say "stop", or "Nicole, snooze". She has to be running and the PC awake; what
+  she missed, she tells you when she's back. The bell is `sounds/timer.wav`.
 - She can read your Gmail: click her icon, then **Email**, and follow the three steps. Then ask "do I have any new emails?", "read the second
   one", "any emails from Mom?" or "has my package shipped?". She can only read. Nothing is sent, deleted or marked as read, and what your
   emails say isn't written in her log. It does show on her bar, so also when you share your screen. The login is in `email login.bin` in her
