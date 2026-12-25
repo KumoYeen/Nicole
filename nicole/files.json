@@ -1,12 +1,12 @@
 {
  "from": "https://raw.githubusercontent.com/KumoYeen/Nicole/main/nicole/",
- "version": 1798221554,
+ "version": 1798222275,
  "files": {
   "audiobooks.py": "136b7a2352b37c5d774e45a8b1ccea256bf763f4d326f34defd87aa560941fe8",
   "behind.py": "317c2ce76d53871f48535bf71d6b4e1bc274b3f36e181679effac75a7c45247d",
   "brain.py": "2bae68a4543d58fe70cda083a11d315774ec8b535f1b92c4de323b37082117f4",
   "dice.py": "09a859cd794f42cdfbdb3cc00eb7c8d824d5dabf053c9d33877a38c00cd51c59",
-  "ears.py": "ca9e59681feb47168e1ce673c82381b7bd5c6a5eef0d38dffcded3fb155f9085",
+  "ears.py": "54a644e74b1d3bb78bc3985a749a85ca5524817c875feb89ea7ac1841cf37e72",
   "echo.py": "8977b3e906477706f92b23097a42edcd39ef0c6cbb1fede078fcfaaa9311a5ab",
   "faces/happy.png": "8750d7c2d1120ab347c162625f24e7b0170cc45a9458bd1a2e14286bc76c8a4c",
   "faces/tray.ico": "2e19db9eb4d29a56b7c2d0763ec92f1127990e94ddf55344f98253e25b9fa8b4",
@@ -15,7 +15,7 @@
   "faces/wonder.png": "636a254d4dd8800fb4ebcd8d3ade7c90736569498484ec73db177f442bb9de27",
   "faces/worried.png": "068612cef42be3489aa705dafb24b87ca951a42044b6882bd3918aae4f5f1192",
   "flstudio.py": "5f7085ded6b3290cc98ae563fd46b17d45f94a602af6e54eb8cb853958a87f45",
-  "hey_claude.py": "d9e70abfc287294980be4ec1c63bfa246313c55ffa6f7cd63a473ee193869be5",
+  "hey_claude.py": "1bc12ed1bbe9527681cca3e27833f33414f8f489bf7c2c693db68cbe1eee3849",
   "jokes.py": "ca0c597910e160211645830a87ad888b2598af4d9446fcd5946c2169b5576bf0",
   "liked.py": "978304cfe1be953eeff589ca6bb8c08eab5265963d1901542ee58d6745dde5b4",
   "live.py": "5d847c545fa28ac8404e12bea185567962528720038865c345ff4bd3ae685cc9",

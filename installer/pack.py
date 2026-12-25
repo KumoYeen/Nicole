@@ -17,7 +17,7 @@ APP = HERE.parent
 REPO = APP.parent / "nicole-and-noelle"  # the folder that is on GitHub
 WEB = "https://raw.githubusercontent.com/KumoYeen/Nicole/main/"
 YOURS = ("Artist names.txt", "Song names.txt", "Pronunciations.txt")  # these start empty, and updates never touch them
-NAMES = r"noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?"
+NAMES = r"(?:noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?)(?:['’]s(?=\W+(?:over|play\b|stop\b|pause\b|skip\b|next\b)))?"
 
 PERSONALITY = '''SYSTEM = """You are Noelle, a cheerful young reindeer who lives in the user's Windows PC as their voice assistant. \\
 You control Spotify, and YouTube Music for what isn't on Spotify, and answer quick questions.
@@ -55,6 +55,8 @@ def noelle(name, text):
         assert text.count("nicole?|nichole?|nicolle|nikole?|nick cole") == 2
         text = text.replace("nicole?|nichole?|nicolle|nikole?|nick cole", NAMES)
         text = swap(text, "|kidman|scherzinger", "|gallagher|coward")
+        text = swap(text, "EXPECT = None", 'EXPECT = "Hey Noelle. Noelle, overclock. Noelle, play a song."  # it hears "No well" otherwise')
+        text = swap(text, '"Hey Nicole, play a song by an artist on Spotify."', '"Hey Noelle. Noelle, overclock. Noelle, play a song by an artist on Spotify."')
     if name == "brain.py":
         text = between(text, 'SYSTEM = """You are Nicole', "\nAnswer general questions straight", PERSONALITY)
     if name == "overlay.py":  # no nanites: it slides and fades
@@ -128,7 +130,7 @@ def noelle(name, text):
         text = swap(text, "Overlay(before and before.faces.get(\"happy\"))", "Overlay()")
         text = between(text, "    if before and swapped is True:", "        before.close()\n    if swapped ==", "    if before:\n")
         text = swap(text, "    elif swapped and not before:", "    elif swapped:")
-        text = between(text, "SWAP = re.compile(", "IN_TRAY = ", 'SWAP = re.compile(r"(?:go |activate |now )?over[ -]?clock(?:ed|ing)?(?: yourself| mode| now)?", re.I)\n')
+        text = between(text, "SWAP = re.compile(", "IN_TRAY = ", 'SWAP = re.compile(r"(?:go |activate |now )?(?:over|oh?ver)[ -]?(?:c?lock|cloak|clog|glock|clark)(?:ed|ing|s)?(?: yourself| mode| now| please)?(?: over[ -]?clock)?", re.I)\n')
         text = swap(text, '(SWAP_HINT if icon else "") + ', "")
     if name == "voice.py":  # close to Nicole's voice, but a little brighter
         text = swap(text, "MIX = {}  # other", 'MIX = {"af_sarah": 0.25, "af_jessica": 0.25}  # other')

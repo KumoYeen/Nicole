@@ -30,11 +30,14 @@ ANSWER_WAIT = 70  # how long to wait for an answer to a question, in tenths of a
 MHM_SILENCE = 9               # about 1 s of silence after just "Hey Noelle" gets an "Mhm"
 MAX_REQUEST, WAIT_FOR_REQUEST = 100, 60  # 10 s at most; give up after 6 s without a request
 
+# For a name the quick speech model often misses: words it should expect. What it then hears is checked by the better model.
+EXPECT = "Hey Noelle. Noelle, overclock. Noelle, play a song."  # it hears "No well" otherwise
+
 # Ways the speech engine spells "Hey Noelle".
-WAKE = re.compile(r"\b(?:hey|hay|hei|hey,? hey)[\s,.!-]+(?:noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?)\b[\s,.!?:;-]*", re.I)
+WAKE = re.compile(r"\b(?:hey|hay|hei|hey,? hey)[\s,.!-]+(?:(?:noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?)(?:['’]s(?=\W+(?:over|play\b|stop\b|pause\b|skip\b|next\b)))?)\b[\s,.!?:;-]*", re.I)
 
 # Just "Noelle" works too, but only as the first word after a pause, and not when someone is talking about a Noelle.
-NAME = re.compile(r"^\W*(?:(?:okay|ok|yo|um+|uh+)\W+)?(?:noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?)\b(?!['’])[\s,.!?:;-]*", re.I)
+NAME = re.compile(r"^\W*(?:(?:okay|ok|yo|um+|uh+)\W+)?(?:(?:noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?)(?:['’]s(?=\W+(?:over|play\b|stop\b|pause\b|skip\b|next\b)))?)\b(?!['’])[\s,.!?:;-]*", re.I)
 ABOUT_HER = re.compile(r"(?:is|isn't|was|wasn't|has|hasn't|had|does|doesn't|did|didn't|said|says|told|thinks|thought|"
                        r"wants|wanted|likes|liked|loves|went|goes|got|gets|came|comes|made|makes|knows|knew|looks|"
                        r"and|or|but|from|with|just|also|really|always|never|here|will|won't|would|gallagher|coward|"
@@ -44,7 +47,7 @@ ABOUT_HER = re.compile(r"(?:is|isn't|was|wasn't|has|hasn't|had|does|doesn't|did|
 MHM = re.compile(r"^(?:(?:m+[\s-]*h+[um]*m+|m{2,}|h+m+|u[hm]+[\s-]*hu[hm]+)\b[\s,.!?-]*)+", re.I)
 
 # While she's talking, her name counts anywhere in what the microphone hears, because her own voice is in there too.
-CUT_IN = re.compile(r"\b(?:noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?)\b(?!['’])[\s,.!?:;-]*", re.I)
+CUT_IN = re.compile(r"\b(?:(?:noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?)(?:['’]s(?=\W+(?:over|play\b|stop\b|pause\b|skip\b|next\b)))?)\b(?!['’])[\s,.!?:;-]*", re.I)
 BE_QUIET = re.compile(r"(?:(?:okay|ok|all right|alright|and|oh|uh|um|just|please|no)[\s,.…]+)*(?:stop|stop it|stop talking|shut up|shush|hush|quiet|be quiet|never ?mind|enough|"
                       r"that's enough|that's all|cancel|forget it|okay|ok|thanks|thank you|got it)(?: (?:please|now|thanks|thank you))?", re.I)
 STOP_WORDS = re.compile(r"(?:^\s*|[.!?,…-]\s*)(?:okay,? |ok,? )?(stop|stop talking|shut up|be quiet|never ?mind|that's enough)[\s.!]*$", re.I)
@@ -224,20 +227,22 @@ class Ears:
             if just_stopped or (talking and since_check >= CHECK_EVERY and len(recent) >= 8):
                 since_check = 0
                 blocks = list(recent)
-                text = self._quick_text(np.concatenate(blocks))
+                text = self._quick_text(np.concatenate(blocks), EXPECT)
                 if not WAKE.search(text):
                     # Just "Noelle" has to be the first word after a pause, so look at this sentence alone.
                     if spoken + PAUSE > WAKE_WINDOW:
                         continue  # it started too long ago
                     if spoken + lead_in < len(blocks):
                         blocks = blocks[-(spoken + lead_in):]
-                        text = self._quick_text(np.concatenate(blocks))
+                        text = self._quick_text(np.concatenate(blocks), EXPECT)
                     request = after_wake_word(text)
                     if request is None:
                         continue
                     if not request and talking:
                         since_check = CHECK_EVERY - 2  # look again in a moment, to see what follows her name
                         continue
+                if not self._sure(np.concatenate(blocks)):
+                    continue
                 on_wake()
                 return self._until_quiet(blocks, on_silence)
 
@@ -314,14 +319,18 @@ class Ears:
         sound = sound[-(len(sound) // 512 * 512):]
         return float(self.voice_detector(sound).ravel()[-6:].max()) > 0.5
 
-    def _quick_text(self, sound):
-        segments, _ = self.wake_model.transcribe(sound, language="en", beam_size=1, temperature=0.0,
+    def _sure(self, sound):
+        """Ask the better model whether her name was really said, when the quick one was told to expect it."""
+        return not EXPECT or after_wake_word(self._quick_text(sound, EXPECT, self.model)) is not None
+
+    def _quick_text(self, sound, expect=None, model=None):
+        segments, _ = (model or self.wake_model).transcribe(sound, initial_prompt=expect, language="en", beam_size=1, temperature=0.0,
                                                  without_timestamps=True, max_new_tokens=24,
                                                  condition_on_previous_text=False)
         return " ".join(s.text for s in segments)
 
     def transcribe(self, sound, prompt=None):
-        prompt = prompt or "Hey Noelle, play a song by an artist on Spotify." + self.also_listen_for()
+        prompt = prompt or "Hey Noelle. Noelle, overclock. Noelle, play a song by an artist on Spotify." + self.also_listen_for()
         segments, _ = self.model.transcribe(sound, language="en", beam_size=3, vad_filter=True,
                                             initial_prompt=prompt)
         return " ".join(s.text.strip() for s in segments).strip()
@@ -384,6 +393,8 @@ class Watch:
                 if not self.ears._is_speech(recent):
                     continue
                 found = self._understand(self.ears._quick_text(clean))
+                if EXPECT and not found and not self.says_name and CUT_IN.search(self.ears._quick_text(clean, EXPECT)):
+                    found = "name" if CUT_IN.search(self.ears._quick_text(clean, EXPECT, self.ears.model)) else None
                 if found and not self.done:
                     self.blocks, self.heard, self.only_quiet = recent, True, found == "quiet"
                     self.cut_in()

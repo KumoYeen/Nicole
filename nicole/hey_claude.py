@@ -492,7 +492,8 @@ def listen(brain, icon=None, engines=None):
                 overlay.show("I didn't catch that", seconds=2, face="worried")
             continue
         print(f"You: {text}")
-        if icon and SWAP.fullmatch(text.strip(" .,!?")):
+        said = [part for part in re.split(r"[\s]*[.,!?]+[\s]*", text) if part and part.lower() != "please"]  # you may have to say it twice
+        if icon and said and all(SWAP.fullmatch(part) for part in said):
             try:
                 get_ready_to_swap(overlay)
             except (requests.RequestException, OSError, ValueError, KeyError) as error:

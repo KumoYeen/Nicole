@@ -21,7 +21,7 @@ import update
 DATA = Path(os.environ.get("HEY_CLAUDE_HOME") or Path.home() / ".noelle")
 HOME = Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent)  # whoever started; both use the names you gave there
 OTHER, HELLO = "Nicole", "Oh! Um, hi there!"  # who she can turn into, and what the bar says when she's back
-SWAP = re.compile(r"(?:go |activate |now )?over[ -]?clock(?:ed|ing)?(?: yourself| mode| now)?", re.I)
+SWAP = re.compile(r"(?:go |activate |now )?(?:over|oh?ver)[ -]?(?:c?lock|cloak|clog|glock|clark)(?:ed|ing|s)?(?: yourself| mode| now| please)?(?: over[ -]?clock)?", re.I)
 IN_TRAY = sys.stdout is None  # started by pythonw.exe, which has no window to print in
 LOG = DATA / "log.txt"
 if IN_TRAY and __name__ == "__main__":
@@ -471,7 +471,8 @@ def listen(brain, icon=None, engines=None):
                 overlay.show("I didn't catch that", seconds=2, face="worried")
             continue
         print(f"You: {text}")
-        if icon and SWAP.fullmatch(text.strip(" .,!?")):
+        said = [part for part in re.split(r"[\s]*[.,!?]+[\s]*", text) if part and part.lower() != "please"]  # you may have to say it twice
+        if icon and said and all(SWAP.fullmatch(part) for part in said):
             try:
                 get_ready_to_swap(overlay)
             except (requests.RequestException, OSError, ValueError, KeyError) as error:

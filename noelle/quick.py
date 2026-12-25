@@ -26,7 +26,7 @@ ONE_WORD = ["pause", "stop", "resume", "continue", "play", "skip", "next", "prev
 def parse(text):
     """Return (action, arguments) for a simple request, or None if it needs some thought."""
     text = re.sub(r"[.!?]+$", "", text.strip())
-    text = re.sub(r"^((hey|okay|ok) (noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?)|please|can you|could you)[, ]+", "", text, flags=re.I)
+    text = re.sub(r"^((hey|okay|ok) ((?:noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?)(?:['’]s(?=\W+(?:over|play\b|stop\b|pause\b|skip\b|next\b)))?)|please|can you|could you)[, ]+", "", text, flags=re.I)
     text = re.sub(r"[, ]+please$", "", text, flags=re.I)
     text = re.sub(r"^(?:played|plays|playing) (?=\S)", "play ", text, flags=re.I)  # how "play" is often misheard
 

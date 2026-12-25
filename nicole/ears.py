@@ -30,6 +30,9 @@ ANSWER_WAIT = 70  # how long to wait for an answer to a question, in tenths of a
 MHM_SILENCE = 9               # about 1 s of silence after just "Hey Nicole" gets an "Mhm"
 MAX_REQUEST, WAIT_FOR_REQUEST = 100, 60  # 10 s at most; give up after 6 s without a request
 
+# For a name the quick speech model often misses: words it should expect. What it then hears is checked by the better model.
+EXPECT = None
+
 # Ways the speech engine spells "Hey Nicole", and "Hey Claude", which still works.
 WAKE = re.compile(r"\b(?:hey|hay|hei|hey,? hey)[\s,.!-]+(?:nicole?s?|nichole?|nicolle|nikole?|nicola|nickel|nick cole|claude?s?|clau?d|clod|cloud|clawed|clawd|klaud|klaus|clyde|"
                   r"quad|claw|clog|claudia|cloth)\b[\s,.!?:;-]*", re.I)
@@ -225,20 +228,22 @@ class Ears:
             if just_stopped or (talking and since_check >= CHECK_EVERY and len(recent) >= 8):
                 since_check = 0
                 blocks = list(recent)
-                text = self._quick_text(np.concatenate(blocks))
+                text = self._quick_text(np.concatenate(blocks), EXPECT)
                 if not WAKE.search(text):
                     # Just "Nicole" has to be the first word after a pause, so look at this sentence alone.
                     if spoken + PAUSE > WAKE_WINDOW:
                         continue  # it started too long ago
                     if spoken + lead_in < len(blocks):
                         blocks = blocks[-(spoken + lead_in):]
-                        text = self._quick_text(np.concatenate(blocks))
+                        text = self._quick_text(np.concatenate(blocks), EXPECT)
                     request = after_wake_word(text)
                     if request is None:
                         continue
                     if not request and talking:
                         since_check = CHECK_EVERY - 2  # look again in a moment, to see what follows her name
                         continue
+                if not self._sure(np.concatenate(blocks)):
+                    continue
                 on_wake()
                 return self._until_quiet(blocks, on_silence)
 
@@ -315,8 +320,12 @@ class Ears:
         sound = sound[-(len(sound) // 512 * 512):]
         return float(self.voice_detector(sound).ravel()[-6:].max()) > 0.5
 
-    def _quick_text(self, sound):
-        segments, _ = self.wake_model.transcribe(sound, language="en", beam_size=1, temperature=0.0,
+    def _sure(self, sound):
+        """Ask the better model whether her name was really said, when the quick one was told to expect it."""
+        return not EXPECT or after_wake_word(self._quick_text(sound, EXPECT, self.model)) is not None
+
+    def _quick_text(self, sound, expect=None, model=None):
+        segments, _ = (model or self.wake_model).transcribe(sound, initial_prompt=expect, language="en", beam_size=1, temperature=0.0,
                                                  without_timestamps=True, max_new_tokens=24,
                                                  condition_on_previous_text=False)
         return " ".join(s.text for s in segments)
@@ -385,6 +394,8 @@ class Watch:
                 if not self.ears._is_speech(recent):
                     continue
                 found = self._understand(self.ears._quick_text(clean))
+                if EXPECT and not found and not self.says_name and CUT_IN.search(self.ears._quick_text(clean, EXPECT)):
+                    found = "name" if CUT_IN.search(self.ears._quick_text(clean, EXPECT, self.ears.model)) else None
                 if found and not self.done:
                     self.blocks, self.heard, self.only_quiet = recent, True, found == "quiet"
                     self.cut_in()
