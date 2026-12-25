@@ -11,6 +11,7 @@ import numpy as np
 import sounddevice as sd
 
 VOICE = "af_heart"  # others: af_bella, am_michael, am_fenrir, bf_emma, bm_george
+MIX = {}  # other voices to mix in, with how much of each: {"af_sarah": 0.25}
 SPEED = 1.0
 SOUNDS = Path(__file__).parent / "sounds"  # listening.wav plays when she wakes up; delete it for silence
 PRONUNCIATIONS = Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent) / "Pronunciations.txt"  # names she would get wrong
@@ -41,8 +42,12 @@ class Voice:
         try:
             from kokoro_onnx import Kokoro
             self.kokoro = kokoro or Kokoro(str(model), str(voices))
+            self.style = VOICE
+            if MIX:
+                parts = {VOICE: 1 - sum(MIX.values()), **MIX}
+                self.style = sum(self.kokoro.get_voice_style(name) * part for name, part in parts.items()).astype(np.float32)
             # Made ahead, so it plays at once.
-            self.short_sounds = [self.kokoro.create(MHM, voice=VOICE, speed=SPEED, lang="en-us", is_phonemes=True)]
+            self.short_sounds = [self.kokoro.create(MHM, voice=self.style, speed=SPEED, lang="en-us", is_phonemes=True)]
             # "Uh-huh?" and "Mhm?" in Heart's voice, shaped by hand to rise like a question.
             recorded = [file for file in (SOUNDS / "mhm.wav", SOUNDS / "uhhuh.wav") if file.exists()]
             if VOICE == "af_heart" and recorded:
@@ -56,8 +61,8 @@ class Voice:
     def _make(self, text):
         names = own_sounds()
         if names and re.search(names_in(names), text, re.I):
-            return self.kokoro.create(self._with_names(text, names), voice=VOICE, speed=SPEED, lang="en-us", is_phonemes=True)
-        return self.kokoro.create(text, voice=VOICE, speed=SPEED, lang="en-gb" if VOICE[0] == "b" else "en-us")
+            return self.kokoro.create(self._with_names(text, names), voice=self.style, speed=SPEED, lang="en-us", is_phonemes=True)
+        return self.kokoro.create(text, voice=self.style, speed=SPEED, lang="en-gb" if VOICE[0] == "b" else "en-us")
 
     def _with_names(self, text, names):
         """The sounds of a text, with the names from Pronunciations.txt said your way."""
@@ -149,7 +154,7 @@ class Voice:
     def say_name(self, reading):
         """Say a name slowly, then at normal speed."""
         for speed in (0.65, 0.95):
-            sound, rate = self.kokoro.create(reading.phonemes, voice=reading.voice or VOICE, speed=speed,
+            sound, rate = self.kokoro.create(reading.phonemes, voice=reading.voice or self.style, speed=speed,
                                              lang="en-us", is_phonemes=True)
             self._wait()
             self._play(sound, rate)
@@ -158,7 +163,7 @@ class Voice:
     def say_playing(self, title, artist, place="spˈɑTəfˌI"):
         """Say "Playing (title) by (artist) on Spotify", or another place, given how the names sound."""
         try:
-            sound, rate = self.kokoro.create(f"plˈeɪɪŋ {title} baɪ {artist} ˌɔn {place}.", voice=VOICE, speed=SPEED,
+            sound, rate = self.kokoro.create(f"plˈeɪɪŋ {title} baɪ {artist} ˌɔn {place}.", voice=self.style, speed=SPEED,
                                              lang="en-us", is_phonemes=True)
             self._wait()
             self._play(sound, rate)

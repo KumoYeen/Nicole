@@ -129,13 +129,16 @@ def noelle(name, text):
         text = between(text, "    if before and swapped is True:", "        before.close()\n    if swapped ==", "    if before:\n")
         text = swap(text, "    elif swapped and not before:", "    elif swapped:")
         text = between(text, "SWAP = re.compile(", "IN_TRAY = ", 'SWAP = re.compile(r"(?:go |activate |now )?over[ -]?clock(?:ed|ing)?(?: yourself| mode| now)?", re.I)\n')
+        text = swap(text, '(SWAP_HINT if icon else "") + ', "")
+    if name == "voice.py":  # close to Nicole's voice, but a little brighter
+        text = swap(text, "MIX = {}  # other", 'MIX = {"af_sarah": 0.25, "af_jessica": 0.25}  # other')
     if name == "jokes.py":
         text = swap(text, "What do you call a lynx in a computer? Me. That was not a joke, I am simply proud of it.",
                     "What do you call a reindeer with bad manners? Rude-olph. Sorry, that one is terrible.")
     if name == "quick.py":
         text = swap(text, "(nicole|claude)", f"({NAMES})")
     if name == "README.md":
-        text = swap(text, '"Nicole, Thorn Ring" turns her into Noelle, and "Noelle, overclock" turns her back.', '"Noelle, overclock" turns her into @@OTHER@@, and "@@OTHER@@, Thorn Ring" turns her back.')
+        text = swap(text, '"Nicole, equip the Thorn Ring" turns her into Noelle, and "Noelle, overclock" turns her back.', '"Noelle, overclock" turns her into @@OTHER@@, and "@@OTHER@@, equip the Thorn Ring" turns her back.')
         text = swap(text, '("Hey Nicole" and "Hey Claude" work too)', '("Hey Noelle" works too)')
         text = re.sub(r"- Her faces are the pictures.*\n", "- Her picture is `faces/happy.png`. Add wink, wonder, worried or unamused.png there to give her more faces.\n", text)
         text = text.replace(" and she shows `faces/unamused.png`", "")
@@ -166,6 +169,8 @@ def build(who):
     if who == "noelle":
         files["faces/happy.png"] = (HERE / "noelle" / "happy.png").read_bytes()
         files["faces/tray.ico"] = (HERE / "noelle" / "tray.ico").read_bytes()
+        for sound in ("mhm.wav", "uhhuh.wav"):  # Nicole's, a little higher
+            files[f"sounds/{sound}"] = (HERE / "noelle" / sound).read_bytes()
         files["sounds/listening.wav"] = (HERE / "noelle" / "listening.wav").read_bytes()  # when she hears her name
     listed = {name: hashlib.sha256(data).hexdigest() for name, data in files.items() if name not in YOURS}
     files["files.json"] = json.dumps({"from": f"{WEB}{who}/", "version": int(time.time()), "files": listed}, indent=1).encode()

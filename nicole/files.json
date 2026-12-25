@@ -1,6 +1,6 @@
 {
  "from": "https://raw.githubusercontent.com/KumoYeen/Nicole/main/nicole/",
- "version": 1798220219,
+ "version": 1798220600,
  "files": {
   "audiobooks.py": "136b7a2352b37c5d774e45a8b1ccea256bf763f4d326f34defd87aa560941fe8",
   "brain.py": "2bae68a4543d58fe70cda083a11d315774ec8b535f1b92c4de323b37082117f4",
@@ -14,7 +14,7 @@
   "faces/wonder.png": "636a254d4dd8800fb4ebcd8d3ade7c90736569498484ec73db177f442bb9de27",
   "faces/worried.png": "068612cef42be3489aa705dafb24b87ca951a42044b6882bd3918aae4f5f1192",
   "flstudio.py": "5f7085ded6b3290cc98ae563fd46b17d45f94a602af6e54eb8cb853958a87f45",
-  "hey_claude.py": "a74d163699a1d586af5a65c11fc8a5a45f8e9ed867fdd5e652ca0af0a55a7496",
+  "hey_claude.py": "d9e70abfc287294980be4ec1c63bfa246313c55ffa6f7cd63a473ee193869be5",
   "jokes.py": "ca0c597910e160211645830a87ad888b2598af4d9446fcd5946c2169b5576bf0",
   "liked.py": "978304cfe1be953eeff589ca6bb8c08eab5265963d1901542ee58d6745dde5b4",
   "live.py": "5d847c545fa28ac8404e12bea185567962528720038865c345ff4bd3ae685cc9",
@@ -25,7 +25,7 @@
   "pictures/crack.png": "3bb2217150c2a44205ef3a0cd4063019003d2d0ed2a7bd844dc8a769410f63e4",
   "pronounce.py": "3ea960c093a3506d397b9b36b664e8446af3b43994ce19b7c511939e21922e57",
   "quick.py": "7e40163b26907d53ab6f5af4f2da2d9944ee154f6288d978ad21328c49c4a8f8",
-  "README.md": "d545664b1b2cd490e817c1052f5329ecde549723e9a41c0a0a6e0d07622a581a",
+  "README.md": "9ca5791fb9bd4c8c248058f2de251b6f60a2fe8221b4d22fa3a14a9f2ee54bc7",
   "requirements.txt": "9c2b6e56d43363c5bd5d5b44036091f7a03616d188d3e15276a74f8c742f6664",
   "rules/srd-5.2.1.txt": "6e58871f84cb674b926855a1b01d3dbc38b22828422492bad8c05efebc64affd",
   "rules.py": "67dd1dc436be9a0eab6a9909cd2a2058384d96fa4c3229cc836973aa1bfd1548",
@@ -46,7 +46,7 @@
   "tray.py": "4f04eb281ce607c36ca5bccd34c345ae1022400d6df105a56625e31666dba7b9",
   "update.ps1": "1791926e2cb2d25248d4a8664cbccbd26ebfd67b4b1f98458bfa6ae676a072d7",
   "update.py": "5460b807c2c1b1a3b31898ac27edef08b37d9e4d161cd54b3b4b20bf0e215df3",
-  "voice.py": "8289ee0ffda4b07aeb7d6c69a6bccb2ff5a4daa69f41599592bd7275b4c8eae2",
+  "voice.py": "28c746c52ea31c66e3063f885d00de27cc5a77bcb643fe668e18c4354a44d0e4",
   "youtube.py": "369824c0cbbaeacb607c910de2dbb82ddf42673eebb5f5eb00aec99b168a9b72",
   "youtube_player.py": "3e11442e469cea471e0d10824fceda3cf1c559a396f8f224abad01e335a81efa"
  }

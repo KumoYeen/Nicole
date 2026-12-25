@@ -21,7 +21,9 @@ import update
 DATA = Path(os.environ.get("HEY_CLAUDE_HOME") or Path.home() / ".hey-claude")
 HOME = Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent)  # whoever started; both use the names you gave there
 OTHER, HELLO = "Noelle", "Back at full speed."  # who she can turn into, and what the bar says when she's back
-SWAP = re.compile(r"(?:(?:use|put on|equip|activate|wear) )?(?:the |your |a )?thorne?d?[ -]?ring(?:ed|s)?", re.I)
+SWAP = re.compile(r"(?:(?:please|now|and|you|i|it) )*(?:(?:e|re|a )?quip(?:s|ped|t)?|you picked)(?: with)? (?:(?:the|your|my|a) )?"
+                  r"(?:(?:thorn|torn|throne|horn|form)\w*(?:[ -]\w+)?|\w+ ring)", re.I)  # "equip the thorn ring", and how that may be heard
+SWAP_HINT = " Equip the Thorn Ring."  # so that she expects it
 IN_TRAY = sys.stdout is None  # started by pythonw.exe, which has no window to print in
 LOG = DATA / "log.txt"
 if IN_TRAY and __name__ == "__main__":
@@ -386,7 +388,7 @@ def listen(brain, icon=None, engines=None):
         if icon and icon.update.is_set():
             raise update.Wanted
     ears.leave = leave
-    ears.also_listen_for = lambda: audiobooks.listen_for() + FL.listen_for() + SHEET.listen_for()
+    ears.also_listen_for = lambda: (SWAP_HINT if icon else "") + audiobooks.listen_for() + FL.listen_for() + SHEET.listen_for()
     ears.on_sound = overlay.hear
     spotify = brain.spotify
     spotify.before_playing, audiobooks.before_playing = audiobooks.make_way, spotify.pause_all  # one thing at a time

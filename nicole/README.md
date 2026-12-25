@@ -72,7 +72,7 @@ To test without a microphone, run `run.bat --type`.
 - She updates herself from GitHub a minute after she starts, and every four hours. Files you changed yourself are left alone. Turn it off with
   `UPDATE = False` at the top of `online.py`.
 - Her name for you is in `user name.txt` in her data folder. Lines below it can tell her more about you.
-- "Nicole, Thorn Ring" turns her into Noelle, and "Noelle, overclock" turns her back. They share your logins and the names you gave,
+- "Nicole, equip the Thorn Ring" turns her into Noelle, and "Noelle, overclock" turns her back. They share your logins and the names you gave,
   and each has her own **Song lines**. If the other one isn't on this PC yet, she is downloaded first. After a restart, the one you installed starts.
 - After changing her code, pick "Load changes" from her icon's menu or run `update.ps1`. She keeps running, and so does the music. Only
   changes to `requirements.txt` need a restart. If the new code can't be loaded, the old code stays.
