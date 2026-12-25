@@ -1,4 +1,5 @@
-"""Reads your Gmail, when you ask. It can only read: the mailbox is opened read-only, and nothing is marked, sent or deleted.
+"""Reads your Gmail, when you ask. The mailbox is opened read-only, and nothing is sent or deleted.
+The only thing that can change is that an email is marked as read, one at a time, and only after you said yes.
 
 What an email says is only ever read out or summed up, by a model that has no tools. So an email can't make Noelle do anything.
 Run with a folder after it, this file shows the window for connecting your Gmail."""
@@ -27,7 +28,7 @@ PASSWORD_PAGE = "https://myaccount.google.com/apppasswords"
 MAIL = r"(?:e-?\s?mails?|g-?mails?|inbox|messages? in my inbox)"
 NOT_MINE = re.compile(r"^(?:play|queue|put on|how (?:do|does|did|can|could|would|should|to)|what(?:'s| is| are) (?:an?|the best) )\b", re.I)
 CONNECT = re.compile(rf"^(?:connect|set ?up|link|sign (?:me )?in ?to|log (?:me )?in ?to|disconnect)(?: to)?(?: my| the)? {MAIL}\b", re.I)
-CHANGES = re.compile(rf"^(?:send|write|reply|respond|answer|forward|delete|archive|remove|trash|compose|draft|unsubscribe|mark)\b.*\b{MAIL}\b", re.I)
+CHANGES = re.compile(rf"^(?:send|write|reply|respond|answer|forward|delete|archive|remove|trash|compose|draft|unsubscribe|mark)\b.*\b{MAIL}\b|^mark\b.*\b(?:un)?read\b", re.I)
 READ = re.compile(rf"^(?:read|open|show)\b.*\b{MAIL}\b|\b{MAIL}\b.*\b(?:say|says|said)\b|^what did .+ (?:{MAIL}|say in .*{MAIL})\b", re.I)
 ANY = re.compile(rf"\b(?:any|new|unread|check|got|have|how many|latest|newest|recent|last|in my|did|find|look|search|my|is there|are there)\b.*\b{MAIL}\b"
                  rf"|\b{MAIL}\b.*\b(?:today|from|about)\b|^(?:my )?{MAIL}$", re.I)
@@ -39,6 +40,7 @@ ENDING = re.compile(r"(?:[ ,]+(?:say|says|said|please|today|yesterday|this (?:we
 NUMBER = {"first": 0, "1st": 0, "latest": 0, "newest": 0, "last": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "next": "next"}
 PICK = re.compile(rf"^(?:(?:please|and|now|can you) )*(?:read|open)(?: me)?(?: out)? (?:(?:the |my )?(?P<which>{'|'.join(NUMBER)})(?: one| {MAIL})?"
                   rf"|the one from (?P<who>.+)|it|that|that one|this one|that {MAIL})$|^what does (?:it|that one) say$", re.I)
+MARK = re.compile(rf"^mark (?:(?:it|this|that)(?: one| {MAIL})?|(?:the |my )?(?P<which>{'|'.join(n for n in NUMBER if n != 'next')})(?: one| {MAIL})?|the {MAIL}) (?:as )?read$", re.I)
 WHOLE = re.compile(rf"^(?:please )?read (?:me )?(?:(?:the )?(?:whole|full|entire) (?:thing|{MAIL}|one)|it all|all of it)$", re.I)
 
 FISHY = re.compile(r"\bgift ?cards?\b|\b(?:send|give|tell|read|confirm|verify|enter)\b.{0,30}\b(?:passwords?|passcode|pin|bank details|card number|social security)\b"
@@ -170,8 +172,8 @@ def subject_of(mail):
 class Mailbox:
     """One look at the mailbox."""
 
-    def __init__(self, login):
-        self.box = connect(*login)
+    def __init__(self, login, marking=False):
+        self.box, self.marking = connect(*login), marking
 
     def __enter__(self):
         folder = "INBOX"
@@ -179,9 +181,9 @@ class Mailbox:
             found = re.match(rb'\((?P<kinds>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)', line or b"")
             if found and rb"\All" in found["kinds"]:
                 folder = found["name"].decode()
-        kind, _ = self.box.select(folder, readonly=True)
+        kind, _ = self.box.select(folder, readonly=not self.marking)
         if kind != "OK":
-            self.box.select("INBOX", readonly=True)
+            self.box.select("INBOX", readonly=not self.marking)
         return self
 
     def __exit__(self, *_):
@@ -208,6 +210,13 @@ class Mailbox:
                     found[uid[1].decode()] = email.message_from_bytes(piece[1], policy=email.policy.default)
         return [(uid, found[uid]) for uid in uids if uid in found]
 
+    def is_unread(self, uid):
+        kind, found = self.box.uid("SEARCH", "UID", uid, "UNSEEN")
+        return kind == "OK" and uid.encode() in (found[0] or b"").split()
+
+    def mark_read(self, uid):
+        return self.box.uid("STORE", uid, "+FLAGS.SILENT", r"(\Seen)")[0] == "OK"
+
     def look(self, uids):
         return [about(m, uid) for uid, m in self._fetch(uids, "BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)]")]
 
@@ -221,10 +230,11 @@ class Inbox:
     def __init__(self, folder):
         self.folder, self.login = Path(folder), Login(folder)
         self.found, self.at, self.last_time, self.private = [], 0, 0.0, False
+        self.unread = None  # the email she just read out, if it wasn't marked as read yet
 
     def answer(self, brain, text):
         """What to say, or None if it isn't about your email."""
-        self.private = False
+        self.private, self.unread = False, None
         text = re.sub(r"^(?:(?:hey|please|okay|ok|can you|could you|would you)[, ]+)+", "", text.strip(" .,!?"), flags=re.I)
         job = self._understand(text)
         if not job:
@@ -233,7 +243,9 @@ class Inbox:
             self.open_window()
             return "I've opened the window for your email."
         if job[0] == "change":
-            return "I can only read your email. I can't send, change or delete anything."
+            return "I can only read your email, and mark the one I just read to you. I can't send or delete anything."
+        if job[0] == "mark":
+            return self.mark(self.found[job[1]]["uid"])
         login = self.login.get()
         if not login:
             return None if job[0] == "package" else "I'm not connected to your email yet. Click my icon by the clock, and pick Email."
@@ -252,6 +264,17 @@ class Inbox:
         self.last_time = time.time()
         return reply
 
+    def mark(self, uid):
+        """Mark one email as read. Only called when you asked for it, or said yes."""
+        try:
+            with Mailbox(self.login.get(), marking=True) as box:
+                done = box.mark_read(uid)
+        except (OSError, imaplib.IMAP4.error, TypeError) as error:
+            print(f"   Gmail: {type(error).__name__}")
+            done = False
+        self.last_time = time.time()
+        return "Marked as read" if done else "Sorry, I couldn't mark it as read."
+
     def open_window(self):
         python = Path(sys.executable).with_name("pythonw.exe")
         subprocess.Popen([str(python), str(Path(__file__)), str(self.folder)])
@@ -260,6 +283,10 @@ class Inbox:
         if self.found and time.time() - self.last_time < STILL_ABOUT:
             if WHOLE.match(text):
                 return ("whole",)
+            mark = MARK.match(text)
+            if mark:
+                at = NUMBER[mark["which"].lower()] if mark["which"] else self.at
+                return ("mark", at) if at < len(self.found) else ("change",)
             pick = PICK.match(text)
             if pick:
                 return "pick", pick["which"], pick["who"]
@@ -279,6 +306,8 @@ class Inbox:
             return "sender", ENDING.sub("", who["a"] or who["b"] or who["c"]), reading
         if what:
             return "topic", ENDING.sub("", what["a"]), reading
+        if reading and re.search(r"\b(?:new|unread)\b", text, re.I):
+            return ("unread",)
         return ("latest",) if reading or re.search(r"\b(?:last|latest|newest)\b", text, re.I) else ("new",)
 
     def _show(self, mails):
@@ -287,6 +316,7 @@ class Inbox:
     def _new(self, box, brain, text):
         recent = "in:inbox is:unread -category:promotions -category:social "
         uids = box.search(recent + f"newer_than:{DAYS}d")
+        self.total = len(uids)
         self._show(box.look(uids[:SPOKEN]))
         if not self.found:
             older = len(box.search(recent))
@@ -295,6 +325,14 @@ class Inbox:
         if len(uids) == 1:
             return f"You have one new email, from {mails[0]}"
         return f"You have {len(uids)} new emails. " + ("The newest are from " if len(uids) > SPOKEN else "From ") + " From ".join(mails)
+
+    def _unread(self, box, brain, text):
+        """Read out the newest one you haven't read."""
+        reply = self._new(box, brain, text)
+        if not self.found:
+            return reply
+        more = self.total - 1
+        return self._say(box, brain) + (f" There {'is one more' if more == 1 else f'are {more} more'}." if more else "")
 
     def _latest(self, box, brain, text):
         uids = box.search("in:inbox -category:promotions -category:social newer_than:30d")
@@ -356,6 +394,7 @@ class Inbox:
         """Read an email out if it is short, or else say what is in it."""
         mail = self.found[self.at]
         read = box.read([mail["uid"]])
+        self.unread = mail["uid"] if read and box.is_unread(mail["uid"]) else None
         words = read[0]["text"].split() if read else []
         start = f"{mail['name']} wrote, {subject_of(mail)}: "
         if not words:
@@ -409,7 +448,7 @@ def window(folder):
         return made
 
     words("Connect Gmail", 16)
-    words("Noelle can then read your email when you ask. She can't send, change or delete any of it.", pady=(2, 12))
+    words("Noelle can then read your email when you ask. She can't send or delete any of it.", pady=(2, 12))
     words("1. Google needs a special password just for her. Make one called Noelle on this page. "
           "It only works if 2-Step Verification is on in your Google account.")
     button("Open the Google page", lambda: webbrowser.open(PASSWORD_PAGE), dark, light)

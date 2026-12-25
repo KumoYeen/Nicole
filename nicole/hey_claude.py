@@ -38,6 +38,7 @@ import requests
 import sounddevice as sd
 
 import audiobooks
+import calls
 import dice
 import flstudio
 import inbox
@@ -119,6 +120,7 @@ SHEET = sheet.Sheet(DATA, RULES)
 FL = flstudio.Manual(DATA)
 INBOX = inbox.Inbox(DATA)
 TIMERS = timers.Timers(DATA)
+CONTACTS = calls.Contacts(DATA)
 
 
 def ask_brain(brain, text):
@@ -231,6 +233,48 @@ def ask_which(spotify, ears, voice, overlay, dimmer):
     return None
 
 
+def ask_yes(ears, voice, overlay, dimmer, question, title, below=""):
+    """Ask something that only a clear yes agrees to. Returns (whether you said yes, what you said)."""
+    dimmer.dim()
+    try:
+        print(f"Nicole: {question}")
+        overlay.show(title, below, seconds=15, face="wonder")
+        voice.say(question)
+        text = ears.next_answer("Yes, please. No, thanks.")
+        print(f"You: {text or '(nothing)'}")
+        return calls.says_yes(text), text
+    finally:
+        dimmer.restore()
+
+
+def call(who, spotify, ears, voice, overlay, dimmer):
+    """Call someone after you said yes, and keep quiet until the call is over."""
+    name, number = who
+    if not ask_yes(ears, voice, overlay, dimmer, f"Call {name}?", f"Call {name}?", "Yes or no")[0]:
+        overlay.show("Okay, I won't call", seconds=2)
+        return
+    overlay.show(name, "Calling...", seconds=6)
+    try:
+        audiobooks.make_way()
+        spotify.pause_all()
+    except (SpotifyError, requests.RequestException, OSError) as error:
+        print(f"   Couldn't pause: {error}")
+    ears.close_microphone()  # it is for the call now
+    signs = calls.Signs()
+    try:
+        calls.start(number)
+        print("(Calling. Not listening until it's over.)")
+        how = calls.wait_until_over(signs, ears.hotkey_pressed, lambda: overlay.show(f"Ctrl+Alt+{HOTKEY_LETTER} when you're done", "I'm not listening now", seconds=8))
+        print(f"(The call is over: {how}.)")
+        overlay.show("Welcome back", "I'm listening again", seconds=3)
+    except OSError as error:
+        print(f"   {error}")
+        overlay.show("Phone Link didn't open", seconds=5, face="worried")
+    finally:
+        signs.close()
+        ears.forget()
+
+
 def like_with_permission(spotify, voice, overlay, song):
     """Open Spotify's permission page, then like the song. Only needed the first time."""
     question = "I need your permission to like songs. Press Agree in your browser."
@@ -335,6 +379,7 @@ def menu():
             ("Song names", lambda: os.startfile(songs)),
             ("Song lines", lambda: os.startfile(songlines.FILE)),
             ("Email", INBOX.open_window),
+            ("Contacts", lambda: os.startfile(CONTACTS.file)),
             ("Load changes", lambda: menu.icon.update.set())], leave
 
 
@@ -401,7 +446,7 @@ def listen(brain, icon=None, engines=None):
             raise update.Wanted
         TIMERS.check()
     ears.leave, ears.always = leave, lambda: TIMERS.check(overlay, late=3)  # a TV that talks on and on doesn't hold it back
-    ears.also_listen_for = lambda: (SWAP_HINT if icon else "") + audiobooks.listen_for() + FL.listen_for() + SHEET.listen_for()
+    ears.also_listen_for = lambda: (SWAP_HINT if icon else "") + audiobooks.listen_for() + FL.listen_for() + SHEET.listen_for() + CONTACTS.listen_for()
     ears.on_sound = overlay.hear
     spotify = brain.spotify
     spotify.before_playing, audiobooks.before_playing = audiobooks.make_way, spotify.pause_all  # one thing at a time
@@ -541,6 +586,10 @@ def listen(brain, icon=None, engines=None):
             if speak:
                 interruption = talk(title, lambda: voice.say(title, overlay.follow))
             continue
+        who = CONTACTS.wants(text)
+        if isinstance(who, tuple):
+            call(who, spotify, ears, voice, overlay, dimmer)
+            continue
         overlay.think()
         song_name, naming = nicknames.wants_song_name(text, spotify.knows_song), None
         if not song_name:
@@ -564,6 +613,12 @@ def listen(brain, icon=None, engines=None):
             print(f"Nicole: {reply}")
             overlay.show(reply, face="wink" if reply.startswith("Okay") else "worried")
             interruption = talk(reply, lambda: voice.say(reply, overlay.follow))
+            continue
+        who = who or CONTACTS.wants(text, sure=False)
+        if who:
+            print(f"Nicole: {who}")
+            overlay.show(who, seconds=max(6, len(who) / 12), face="worried")
+            interruption = talk(who, lambda: voice.say(who, overlay.follow))
             continue
         which = pronounce.wants(text)
         if which:
@@ -592,6 +647,16 @@ def listen(brain, icon=None, engines=None):
         overlay.show(reply, seconds=max(6, len(reply) / 12), face=face_for(reply) if speak else "wink")
         if speak:
             interruption = talk(reply, lambda: voice.say(reply, overlay.follow))
+        if INBOX.unread and not interruption:
+            uid = INBOX.unread
+            yes, said = ask_yes(ears, voice, overlay, dimmer, "Should I mark it as read?", "Mark it as read?", "Yes or no")
+            if yes:
+                done = INBOX.mark(uid)
+                overlay.show(done, seconds=3, face="wink" if done == "Marked as read" else "worried")
+            elif said and not calls.says_no(said) and INBOX._understand(said.strip(" .,!?")):
+                interruption = lambda: said  # such as "read the next one"
+            else:
+                overlay.show("Okay, I'll leave it unread", seconds=2)
 
 
 def main():

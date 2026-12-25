@@ -71,8 +71,12 @@ To test without a microphone, run `run.bat --type`.
 - Timers, alarms and reminders: "10 minute timer", "pasta timer for 8 minutes", "wake me up at 7", "remind me at 6 to call Mom", "how much time
   is left?", "add 5 minutes", "cancel the timer". When it rings, say "stop", or "Nicole, snooze". She has to be running and the PC awake; what
   she missed, she tells you when she's back. The bell is `sounds/timer.wav`.
+- "Call Mom" calls through your phone, with Windows' Phone Link app. Connect your phone in Phone Link first, and make sure Phone Link opens
+  `tel:` links. Click her icon, then **Contacts**, and add `Mom = her number`. She always asks first, never calls emergency numbers, and doesn't
+  listen during the call. If she doesn't notice that you hung up, press Ctrl+Alt+J.
 - She can read your Gmail: click her icon, then **Email**, and follow the three steps. Then ask "do I have any new emails?", "read the second
-  one", "any emails from Mom?" or "has my package shipped?". She can only read. Nothing is sent, deleted or marked as read, and what your
+  one", "any emails from Mom?" or "has my package shipped?". She can't send or delete anything. After reading a new one
+  she asks whether to mark it as read, and only does it if you say yes. What your
   emails say isn't written in her log. It does show on her bar, so also when you share your screen. The login is in `email login.bin` in her
   data folder, locked to your Windows account. With `USE = "claude"` in `brain.py`, the emails she sums up are sent to Claude.
 - If she says a name wrong, write how it sounds in `Pronunciations.txt`.

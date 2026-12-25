@@ -131,6 +131,7 @@ class Timers:
 
     def _save(self):
         self.all.sort(key=lambda one: one["at"])
+        self.file.parent.mkdir(parents=True, exist_ok=True)
         self.file.write_text(json.dumps(self.all), encoding="utf-8")
 
     def _name(self, one):

@@ -250,7 +250,7 @@ class Ears:
                 on_wake()
                 return self._until_quiet(blocks, on_silence)
 
-    def next_answer(self):
+    def next_answer(self, expect="The album. The song."):
         """Listen for a short answer to a question, without "Hey Noelle". Returns "" if nothing is said."""
         was_open = bool(self.stream)
         if not was_open:
@@ -265,7 +265,7 @@ class Ears:
                 quiet = 0 if talking else quiet + 1
                 if spoke and quiet >= END_SILENCE:
                     break
-            return self.transcribe(np.concatenate(blocks), "The album. The song.") if spoke else ""
+            return self.transcribe(np.concatenate(blocks), expect) if spoke else ""
         finally:
             if not was_open:
                 self.close_microphone()

@@ -138,7 +138,7 @@ def noelle(name, text):
         text = swap(text, "    elif swapped and not before:", "    elif swapped:")
         text = between(text, "SWAP = re.compile(", "IN_TRAY = ", 'SWAP = re.compile(r"(?:go |activate |now )?(?:over|oh?ver)[ -]?(?:c?lock|cloak|clog|glock|clark)(?:ed|ing|s)?(?: yourself| mode| now| please)?(?: over[ -]?clock)?", re.I)\n')
         text = swap(text, '(SWAP_HINT if icon else "") + ', "")
-        assert all(part in text for part in ("TIMERS.answer(", "TIMERS.take(", "INBOX.answer(", "overlay.think()"))  # nothing else was cut
+        assert all(part in text for part in ("TIMERS.answer(", "TIMERS.take(", "INBOX.answer(", "INBOX.mark(", "CONTACTS.wants(text)", "overlay.think()"))  # nothing else was cut
     if name == "voice.py":  # close to Nicole's voice, but a little brighter
         text = swap(text, "MIX = {}  # other", 'MIX = {"af_sarah": 0.25, "af_jessica": 0.25}  # other')
     if name == "jokes.py":
