@@ -80,8 +80,29 @@ def noelle(name, text):
 """, "")
         text = re.sub(r"(?m)^(?:BLOCK|GREENS) = .*\n", "", text)
         text = re.sub(r", way = (APPEAR|SWAP|OPEN|VANISH|GLITCH_SWAP), \"\w+\"", r" = \1", text)
+        # The glitch is Nicole's own.
+        text = between(text, "GLITCH, GLITCH_BLOCK", "WORD = 0.16", "")
+        text = between(text, "    def _glitch_power(", "    def _prepare_words(", "")
+        text = between(text, "        falling_apart = bool(", "        if job is None:\n            if not old:", "")
+        text = between(text, "            if falling_apart:\n                length", "        self.old, self.look = old, new", "")
+        text = between(text, "        if ticker.glitch:", "        part = part * part * (3", "")
+        text = between(text, "                if ticker and glitch:", "                new.scroll = self.scroll", "")
+        text = between(text, "        if self.glitch:\n            self._break_up", "        self.output.pixels", "")
+        for old, new in ((" With glitch, the time the song ends, they break up instead.", ""), (", words=None, glitch=None):", ", words=None):"),
+                         ("self.spoken, words, glitch))", "self.spoken, words))"), ("spoken, words, glitch = job", "spoken, words = job"),
+                         ("self.kept, self.glitch = (None, None), None", "self.kept = None, None"), (" or self.glitch) else 0.033", ") else 0.033"),
+                         (", left=left, glitch=False)", ", left=left)")):
+            text = swap(text, old, new)
         text = swap(text, "new, length, way = None, VANISH, \"vanish\"", "new, length = None, VANISH")
         text = swap(text, "SPRAY = 64, 52        # room to the left of the bar and below it for loose blocks", "SPRAY = 0, 0")
+    if name == "songlines.py":
+        text = between(text, "                                broken = ", "                                self._show(words, min(", "")
+        text = between(text, "        words = re.sub(", "        print(f\"(Song line", "")
+        text = between(text, "        if glitch:", "        self.overlay.show(words", "")
+        text = between(text, ",\n                                           (title, began", "\n                    before = at", ")")
+        for old, new in (('re.sub("^glitch:", "", words, flags=re.I).split()', "words.split()"), ("stay, times, glitch):", "stay, times):"),
+                         (", glitch=glitch and glitch[1])", ")"), ("from spotify import card\n", "")):
+            text = swap(text, old, new)
     if name == "jokes.py":
         text = swap(text, "What do you call a lynx in a computer? Me. That was not a joke, I am simply proud of it.",
                     "What do you call a reindeer with bad manners? Rude-olph. Sorry, that one is terrible.")

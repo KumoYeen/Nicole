@@ -8,7 +8,6 @@ import time
 from pathlib import Path
 
 from liked import alike, short_names, simplify
-from spotify import card
 
 FILE = Path(__file__).parent / "Song lines.txt"
 EARLY = 0.8  # seconds; the bar needs a moment to open
@@ -125,11 +124,9 @@ class SongLines:
                         for number, (when, last, words) in enumerate(mine):
                             if before < when <= at:
                                 later = [other[0] for other in mine[number + 1:] if other[0] > when]
-                                starts = pace(re.sub("^glitch:", "", words, flags=re.I).split(), last - when if last else None)
+                                starts = pace(words.split(), last - when if last else None)
                                 began = time.perf_counter() + when - (at - EARLY)
-                                broken = words.lower().startswith("glitch:")
-                                self._show(words, min(starts[-1] + STAY, later[0] - when + 0.5 if later else 60), [began + s for s in starts],
-                                           (title, began + max((getattr(self.player, "ends", None) or 0) - when, starts[-1] + 1)) if broken else None)
+                                self._show(words, min(starts[-1] + STAY, later[0] - when + 0.5 if later else 60), [began + s for s in starts])
                     before = at
                 time.sleep(0.15 if now and mine else 1)
             except ImportError as error:
@@ -140,15 +137,9 @@ class SongLines:
                 self.player = None
                 time.sleep(10)
 
-    def _show(self, words, stay, times, glitch):
+    def _show(self, words, stay, times):
         """Only when the bar is free, or has a line or the song's name on it. She never cuts off an answer."""
         if (self.overlay.look or not self.overlay.jobs.empty()) and not self.overlay.casual:
             return
-        words = re.sub(r"^glitch:\s*", "", words, flags=re.I)
         print(f"(Song line: {words})")
-        if glitch:  # it falls apart into the next song, which is often from the same album
-            track = next((s["track"] for s in self.music.liked.songs if s["track"]["name"] == glitch[0]), None)
-            images = track and track["album"].get("images")
-            if images:
-                threading.Thread(target=self.overlay.cover, args=(card(track)[2],), daemon=True).start()
-        self.overlay.show(words, seconds=stay, casual="line", words=times, glitch=glitch and glitch[1])
+        self.overlay.show(words, seconds=stay, casual="line", words=times)
