@@ -1,4 +1,5 @@
 """Speaks replies with Kokoro, on this PC. Falls back to the Windows voice if Kokoro isn't there."""
+import os
 import random
 import re
 import time
@@ -11,7 +12,7 @@ import sounddevice as sd
 VOICE = "af_heart"  # others: af_bella, am_michael, am_fenrir, bf_emma, bm_george
 SPEED = 1.0
 SOUNDS = Path(__file__).parent / "sounds"  # listening.wav plays when she wakes up; delete it for silence
-PRONUNCIATIONS = Path(__file__).parent / "Pronunciations.txt"  # names she would get wrong
+PRONUNCIATIONS = Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent) / "Pronunciations.txt"  # names she would get wrong
 MHM = "mhˈʌm."  # as sounds, because Kokoro spells out the letters of "Mhm"
 
 

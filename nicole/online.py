@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 
 import requests
@@ -15,7 +16,7 @@ import requests
 UPDATE = True  # False = never look for updates
 FIRST, EVERY = 60, 4 * 3600  # seconds after she starts, and between looks
 FOLDER = Path(__file__).parent
-NEEDS_RESTART = {"tray.py", "update.py", "requirements.txt"}
+NEEDS_RESTART = {"requirements.txt"}
 
 
 def print_of(data):
@@ -55,6 +56,22 @@ def find_new(folder=FOLDER):
         new[name] = data
     newest["from"] = known["from"]
     return newest, new
+
+
+def get_other(folder, who):
+    """Get Nicole or Noelle ("nicole", "noelle") for the first time. The folder only appears once everything is there."""
+    base = json.loads((FOLDER / "files.json").read_text(encoding="utf-8"))["from"].rstrip("/").rsplit("/", 1)[0] + f"/{who}/"
+    listed = json.loads(fetch(base + "files.json"))
+    listed["from"] = base
+    if not all(map(safe, listed["files"])):
+        raise ValueError("there is a file that doesn't belong here")
+    with ThreadPoolExecutor(8) as several:
+        files = dict(zip(listed["files"], several.map(lambda name: fetch(base + requests.utils.quote(name)), listed["files"])))
+    for name, data in files.items():
+        if print_of(data) != listed["files"][name]:
+            raise ValueError(f"{name} didn't arrive properly")
+    put(listed, files, folder.with_name(folder.name + ".part"))
+    folder.with_name(folder.name + ".part").rename(folder)
 
 
 def try_out(new, folder=FOLDER):

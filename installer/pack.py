@@ -103,19 +103,23 @@ def noelle(name, text):
         for old, new in (('re.sub("^glitch:", "", words, flags=re.I).split()', "words.split()"), ("stay, times, glitch):", "stay, times):"),
                          (", glitch=glitch and glitch[1])", ")"), ("from spotify import card\n", "")):
             text = swap(text, old, new)
+    if name == "hey_claude.py":  # how she turns into Nicole
+        text = swap(text, 'OTHER, HELLO = "Noelle", "Back at full speed."', 'OTHER, HELLO = "@@OTHER@@", "Oh! Um, hi there!"')
+        text = between(text, "SWAP = re.compile(", "IN_TRAY = ", 'SWAP = re.compile(r"(?:go |activate |now )?over[ -]?clock(?:ed|ing)?(?: yourself| mode| now)?", re.I)\n')
     if name == "jokes.py":
         text = swap(text, "What do you call a lynx in a computer? Me. That was not a joke, I am simply proud of it.",
                     "What do you call a reindeer with bad manners? Rude-olph. Sorry, that one is terrible.")
     if name == "quick.py":
         text = swap(text, "(nicole|claude)", f"({NAMES})")
     if name == "README.md":
+        text = swap(text, '"Nicole, Thorn Ring" turns her into Noelle, and "Noelle, overclock" turns her back.', '"Noelle, overclock" turns her into @@OTHER@@, and "@@OTHER@@, Thorn Ring" turns her back.')
         text = swap(text, '("Hey Nicole" and "Hey Claude" work too)', '("Hey Noelle" works too)')
         text = re.sub(r"- Her faces are the pictures.*\n", "- Her picture is `faces/happy.png`. Add wink, wonder, worried or unamused.png there to give her more faces.\n", text)
         text = text.replace(" and she shows `faces/unamused.png`", "")
         text = text.replace("- FL Studio questions", "- With your own copy of the FL Studio manual, FL Studio questions")
         text = text.replace("- She knows your D&D character, and reads", "- Give her the link to your D&D character sheet, and she reads")
     text = text.replace(".hey-claude", ".noelle").replace("Start Hey Claude", "Start Noelle")
-    return text.replace("Nicole", "Noelle").replace("nicole", "noelle").replace("NICOLE", "NOELLE")
+    return text.replace("Nicole", "Noelle").replace("nicole", "noelle").replace("NICOLE", "NOELLE").replace("@@OTHER@@", "Nicole")
 
 
 def build(who):
@@ -140,6 +144,7 @@ def build(who):
         files["faces/happy.png"] = (HERE / "noelle" / "happy.png").read_bytes()
         files["faces/tray.ico"] = (HERE / "noelle" / "tray.ico").read_bytes()
         files["sounds/listening.wav"] = (HERE / "noelle" / "listening.wav").read_bytes()  # when she hears her name
+        files["sounds/swap.wav"] = (HERE / "noelle" / "swap.wav").read_bytes()  # when she turns into Nicole
     listed = {name: hashlib.sha256(data).hexdigest() for name, data in files.items() if name not in YOURS}
     files["files.json"] = json.dumps({"from": f"{WEB}{who}/", "version": int(time.time()), "files": listed}, indent=1).encode()
     return files
@@ -175,6 +180,13 @@ def main():
         (REPO / name).write_bytes(data)
     # Nicole here has all of this already, so updates only bring what others changed.
     (APP / "files.json").write_bytes(both["nicole"]["files.json"])
+
+    # The Noelle on this PC, for swapping. She keeps the pictures she has here.
+    for name, data in both["noelle"].items():
+        file = APP.parent / "Noelle" / name
+        if not (file.exists() and (name in YOURS or name == "faces/happy.png")):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
 
     out, top = APP / "Noelle for another PC.zip", "Noelle for another PC/"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

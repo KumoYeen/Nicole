@@ -75,6 +75,16 @@ class Tray:
         if self.added:
             self._icon(1)
 
+    def _load_image(self, size):
+        return user32.LoadImageW(None, str(ICON), 1, size, size, 0x10)
+
+    def become(self, items, on_quit):
+        """Go on with this version of the code, which may be the other one's, with her own icon and menu."""
+        self.__class__ = Tray
+        self.items, self.on_quit = items, on_quit
+        self.image = self._load_image(user32.GetSystemMetrics(49)) or self.image
+        self.say(self.status)
+
     def _icon(self, action):
         data = IconData(size=ctypes.sizeof(IconData), window=self.window, id=1, flags=7, message=CLICKED,
                         icon=self.image, tip=self.status[:127])
@@ -88,7 +98,7 @@ class Tray:
         user32.RegisterClassW(ctypes.byref(kind))
         self.taskbar_restarted = user32.RegisterWindowMessageW("TaskbarCreated")
         size = user32.GetSystemMetrics(49)
-        self.image = user32.LoadImageW(None, str(ICON), 1, size, size, 0x10)
+        self.image = self._load_image(size)
         self.window = user32.CreateWindowExW(0, "NoelleTray", "Noelle", 0, 0, 0, 0, 0, None, None, instance, None)
         self.added = self._icon(0)
         self.ready.set()

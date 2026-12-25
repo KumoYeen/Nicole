@@ -5,6 +5,7 @@
   python hey_claude.py --setup  connect Spotify
 """
 import difflib
+import importlib
 import re
 import os
 import sys
@@ -18,6 +19,9 @@ import tray
 import update
 
 DATA = Path(os.environ.get("HEY_CLAUDE_HOME") or Path.home() / ".hey-claude")
+HOME = Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent)  # whoever started; both use the names you gave there
+OTHER, HELLO = "Noelle", "Back at full speed."  # who she can turn into, and what the bar says when she's back
+SWAP = re.compile(r"(?:(?:use|put on|equip|activate|wear) )?(?:the |your |a )?thorne?d?[ -]?ring(?:ed|s)?", re.I)
 IN_TRAY = sys.stdout is None  # started by pythonw.exe, which has no window to print in
 LOG = DATA / "log.txt"
 if IN_TRAY and __name__ == "__main__":
@@ -284,14 +288,14 @@ def refresh_liked(spotify):
         time.sleep(1800)
 
 
-def goodbye(wait=True):
-    """Play the sound she makes when she quits or has to stop. Delete sounds/quit.wav for silence."""
-    file = Path(__file__).parent / "sounds" / "quit.wav"
+def goodbye(wait=True, sound="quit.wav"):
+    """Play the sound she makes when she quits or has to stop, or turns into the other one. Delete it from sounds for silence."""
+    file = Path(__file__).parent / "sounds" / sound
     if file.exists():
         try:
             winsound.PlaySound(str(file), winsound.SND_FILENAME | (0 if wait else winsound.SND_ASYNC))
         except RuntimeError as error:
-            print(f"   Couldn't play the goodbye sound: {error}")
+            print(f"   Couldn't play {sound}: {error}")
 
 
 def stopped(reason):
@@ -303,8 +307,8 @@ def stopped(reason):
         goodbye()
 
 
-def show_in_tray():
-    """Put her icon by the clock, with a menu."""
+def menu():
+    """What's in the menu of her icon, and what happens when Quit is picked."""
     def leave():
         import comtypes
         comtypes.CoInitialize()
@@ -312,13 +316,28 @@ def show_in_tray():
         goodbye()
         os._exit(0)
 
-    names, songs = Path(__file__).parent / "Artist names.txt", Path(__file__).parent / "Song names.txt"
-    icon = tray.Tray([("What she heard", lambda: os.startfile(LOG)),
-                      ("Artist names", lambda: os.startfile(names)),
-                      ("Song names", lambda: os.startfile(songs)),
-                      ("Song lines", lambda: os.startfile(songlines.FILE)),
-                      ("Load changes", lambda: icon.update.set())], leave)
-    return icon
+    names, songs = HOME / "Artist names.txt", HOME / "Song names.txt"
+    return [("What she heard", lambda: os.startfile(LOG)),
+            ("Artist names", lambda: os.startfile(names)),
+            ("Song names", lambda: os.startfile(songs)),
+            ("Song lines", lambda: os.startfile(songlines.FILE)),
+            ("Load changes", lambda: menu.icon.update.set())], leave
+
+
+def show_in_tray():
+    """Put her icon by the clock."""
+    menu.icon = tray.Tray(*menu())
+    return menu.icon
+
+
+def get_ready_to_swap(overlay):
+    """Find the other one, or get her from GitHub. The next update.load() then turns this one into her."""
+    folder = HOME if HOME != Path(__file__).parent else HOME.parent / OTHER
+    if not (folder / "hey_claude.py").exists():
+        overlay.show(f"Getting {OTHER}...", seconds=120, face="wonder")
+        online.get_other(folder, OTHER.lower())
+    os.environ["HEY_CLAUDE_HOME"], os.environ["HEY_CLAUDE_FROM"] = str(DATA), str(HOME)  # she uses the same logins and names
+    update.going = folder
 
 
 def continue_from(old):
@@ -326,12 +345,19 @@ def continue_from(old):
     spotify = Music(DATA / "spotify.json")
     spotify.take_over(old.spotify)
     brain = make_brain(spotify)
-    brain.history, brain.last_used = old.history, old.last_used
+    if not getattr(update, "swapped", False):  # Nicole and Noelle each have their own conversation
+        brain.history, brain.last_used = old.history, old.last_used
     return brain
 
 
 def listen(brain, icon=None, engines=None):
     """Listen and answer. Only returns to make room for changed code, with the engines that are worth keeping."""
+    swapped = getattr(update, "swapped", False)
+    if icon and engines:  # after an update or a swap, these are still the old ones
+        importlib.reload(update)
+        importlib.reload(tray)
+        menu.icon = icon
+        tray.Tray.become(icon, *menu())
     if not engines:
         print("Loading speech recognition...")
         engines = {}
@@ -399,20 +425,24 @@ def listen(brain, icon=None, engines=None):
     print(f"{'Or hold' if WAKE_WORD else 'Ready. Hold'} Ctrl+Alt+{HOTKEY_LETTER} while you speak.")
     if icon:
         icon.say('Listening for "Nicole"' if WAKE_WORD else f"Hold Ctrl+Alt+{HOTKEY_LETTER} to talk")
-    if icon and not any(words == "Song names" for words, _ in icon.items):  # the icon is from before an update
-        icon.items.insert(2, ("Song names", lambda: os.startfile(Path(__file__).parent / "Song names.txt")))
-    if icon and not any(words == "Song lines" for words, _ in icon.items):
-        icon.items.insert(3, ("Song lines", lambda: os.startfile(songlines.FILE)))
+    if swapped == "failed":
+        overlay.show(f"I couldn't turn into {OTHER}", seconds=4, face="worried")
+    elif swapped:
+        overlay.show("Nicole", HELLO, seconds=3)
+
+    def make_room():
+        icon.update.clear()
+        ears.close()
+        overlay.close()
+        return {"ears": (ears.model, ears.wake_model), "voice": voice.kokoro, "echo": (ears.echo.cross, ears.echo.power)}
+
     interruption, keep = None, False
     while True:
         try:
             text = interruption() if interruption else ears.next_request(woken, voice.mhm, keep)
             keep = False
         except update.Wanted:
-            icon.update.clear()
-            ears.close()
-            overlay.close()
-            return {"ears": (ears.model, ears.wake_model), "voice": voice.kokoro, "echo": (ears.echo.cross, ears.echo.power)}
+            return make_room()
         except sd.PortAudioError as error:
             print(f"Microphone problem, trying again: {error}")
             ears.close_microphone()
@@ -437,6 +467,18 @@ def listen(brain, icon=None, engines=None):
                 overlay.show("I didn't catch that", seconds=2, face="worried")
             continue
         print(f"You: {text}")
+        if icon and SWAP.fullmatch(text.strip(" .,!?")):
+            try:
+                get_ready_to_swap(overlay)
+            except (requests.RequestException, OSError, ValueError, KeyError) as error:
+                print(f"   Couldn't get {OTHER}: {type(error).__name__}: {error}")
+                overlay.show(f"I couldn't get {OTHER}", seconds=4, face="worried")
+                continue
+            print(f"(Turning into {OTHER})")
+            goodbye(wait=False, sound="swap.wav")  # goes on until the other one is here
+            overlay.hide()
+            time.sleep(0.7)  # until she's gone
+            return make_room()
         overlay.think()
         song_name, naming = nicknames.wants_song_name(text, spotify.knows_song), None
         if not song_name:

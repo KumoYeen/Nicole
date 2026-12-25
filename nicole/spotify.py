@@ -55,8 +55,8 @@ class Spotify:
         self.liked = LikedSongs(token_file.parent / "liked.json")
         self.song_changed = False  # set when a request may have changed the song
         self.started = None  # the exact track, when a request named one
-        self.names = ArtistNames(Path(__file__).parent / "Artist names.txt")
-        self.song_names = SongNames(Path(__file__).parent / "Song names.txt")
+        self.names = ArtistNames(Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent) / "Artist names.txt")
+        self.song_names = SongNames(Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent) / "Song names.txt")
         self.http, self.last_call = requests.Session(), 0.0
         self.searches = {}
         self.wait_file = token_file.parent / "spotify wait.json"  # when each kind of request may be made again
