@@ -10,12 +10,14 @@ from pathlib import Path
 import numpy as np
 import sounddevice as sd
 
+import tone
+
 VOICE = "af_heart"  # others: af_bella, am_michael, am_fenrir, bf_emma, bm_george
 MIX = {"af_sarah": 0.25, "af_jessica": 0.25}  # other voices to mix in, with how much of each: {"af_sarah": 0.25}
 SPEED = 1.0
 SOUNDS = Path(__file__).parent / "sounds"  # listening.wav plays when she wakes up; delete it for silence
 PRONUNCIATIONS = Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent) / "Pronunciations.txt"  # names she would get wrong
-KNOWN = {"noelle": "/noʊˈɛl/"}  # said like "no L"; Pronunciations.txt can change it
+KNOWN = {"noelle": "/noʊˈɛl/", "as read": "/æz ɹˈɛd/"}  # said like "no L"; Pronunciations.txt can change it
 MHM = "mhˈʌm."  # as sounds, because Kokoro spells out the letters of "Mhm"
 
 
@@ -62,6 +64,10 @@ class Voice:
             self.windows = comtypes.client.CreateObject("SAPI.SpVoice")
 
     def _make(self, text):
+        sound, rate = self._read(text)
+        return (tone.rise(sound, rate) if tone.goes_up(text) else sound), rate
+
+    def _read(self, text):
         names = own_sounds()
         if names and re.search(names_in(names), text, re.I):
             return self.kokoro.create(self._with_names(text, names), voice=self.style, speed=SPEED, lang="en-us", is_phonemes=True)

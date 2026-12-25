@@ -1,6 +1,6 @@
 {
  "from": "https://raw.githubusercontent.com/KumoYeen/Nicole/main/nicole/",
- "version": 1798239654,
+ "version": 1798240122,
  "files": {
   "audiobooks.py": "136b7a2352b37c5d774e45a8b1ccea256bf763f4d326f34defd87aa560941fe8",
   "behind.py": "317c2ce76d53871f48535bf71d6b4e1bc274b3f36e181679effac75a7c45247d",
@@ -48,10 +48,11 @@
   "spotify.py": "a33000293b0b691141a57f59a1dd938a8e282a9425fc8b789726750cd73a6425",
   "Start Hey Claude.bat": "85a5c6692173c98e098e4d727c4b9e9acaaad9808d6a8bb175e57a43ae3c7966",
   "timers.py": "b2480f400e5260fc06bc1605bfb7ee2926d5e692c89915116d6b7294dc2b2027",
+  "tone.py": "591a282c26869433a16942532f9efeaabe1861dfd54f61ea57204395e154bfdf",
   "tray.py": "4f04eb281ce607c36ca5bccd34c345ae1022400d6df105a56625e31666dba7b9",
   "update.ps1": "1791926e2cb2d25248d4a8664cbccbd26ebfd67b4b1f98458bfa6ae676a072d7",
   "update.py": "5460b807c2c1b1a3b31898ac27edef08b37d9e4d161cd54b3b4b20bf0e215df3",
-  "voice.py": "07737f74334e35f975ae0c28bbbcd8605a87cc9eb7873a3ccb82bd55e4b1fd19",
+  "voice.py": "0613bccfaf90639f600d56001eaf909d89bda6723a6b7cc025805bc3b56eeae7",
   "youtube.py": "369824c0cbbaeacb607c910de2dbb82ddf42673eebb5f5eb00aec99b168a9b72",
   "youtube_player.py": "3e11442e469cea471e0d10824fceda3cf1c559a396f8f224abad01e335a81efa"
  }

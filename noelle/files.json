@@ -1,6 +1,6 @@
 {
  "from": "https://raw.githubusercontent.com/KumoYeen/Nicole/main/noelle/",
- "version": 1798239654,
+ "version": 1798240122,
  "files": {
   "audiobooks.py": "136b7a2352b37c5d774e45a8b1ccea256bf763f4d326f34defd87aa560941fe8",
   "behind.py": "a44b41b3f59d010f6ba0b8e3e74b2e0b9e10737c02fda2fce8d012159bf61ee6",
@@ -38,10 +38,11 @@
   "spotify.py": "153b900ef0924d7f3d6ae5ff41ff57b9faecf75a35530c21f7da975e25889794",
   "Start Noelle.bat": "9562de553f9f19d788523f4b2936d384602a7d8cd49c8a5ef917d2e14cd26275",
   "timers.py": "b2480f400e5260fc06bc1605bfb7ee2926d5e692c89915116d6b7294dc2b2027",
+  "tone.py": "591a282c26869433a16942532f9efeaabe1861dfd54f61ea57204395e154bfdf",
   "tray.py": "c4716367c50ff115ff28a3a5c55e4ec601a45d0a7626ec2e9631344abbba4cde",
   "update.ps1": "a5fbdd0ba17710ef80cf4d448f1103043596fe1fe6d18a59ab9fc1fe9f201994",
   "update.py": "a2c73135791380400fc4c6e68d9549f8af956b66d9c9f4a02fb230f2e52dad92",
-  "voice.py": "e191a8348f97c942e0eb869c61b24940d6eff69e777d2d66fa971169c34eae83",
+  "voice.py": "69452302b87a5029543573d32ecaef0dd5f9698a3909e1a893fa1817de7ceb3c",
   "youtube.py": "f5d2b529cbffd14788ed939a1f62b36a4a9679d29ab65e25ccc79364f38d8c65",
   "youtube_player.py": "835c61286f4cc617a9d00ed6fbd71d0825a449296f68b8024184b244539c2e48",
   "faces/happy.png": "8a1fd40c9439eaad065dd29cdc8581e152eff271ae4e609342ada06cb353ff59",
