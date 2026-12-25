@@ -91,7 +91,9 @@ def noelle(name, text):
         text = between(text, "    def crack(", "    def bubble(", "")
         text = swap(text, " or self.cracked) else 0.033", ") else 0.033")
         text = between(text, "        if self.cracked and look.text", "        picture[:, look.start:, :3]", "")
-        text = between(text, "    def _draw_crack(", "    def _glitch_power(", "")
+        text = between(text, "        if look.ticker and look.ticker.beat", "        size, edge = logo", "")
+        text = between(text, "    def _draw_crack(", "    def _beat(", "")
+        text = between(text, "    def _beat(", "    def _glitch_power(", "")
         text = between(text, "GLITCH, GLITCH_BLOCK", "WORD = 0.16", "")
         text = between(text, "    def _glitch_power(", "    def _prepare_words(", "")
         text = between(text, "        falling_apart = bool(", "        if job is None:\n            if not old:", "")
@@ -99,10 +101,11 @@ def noelle(name, text):
         text = between(text, "        if ticker.glitch:", "        part = part * part * (3", "")
         text = between(text, "                if ticker and glitch:", "                new.scroll = self.scroll", "")
         text = between(text, "        if self.glitch:\n            self._break_up", "        self.output.pixels", "")
-        for old, new in ((" With glitch, the time the song ends, they break up instead.", ""), (", words=None, glitch=None):", ", words=None):"),
+        for old, new in ((" With glitch, the time the song ends, they break up instead. That can also be\n        (time, how strong, picture): then the picture takes the place of her face, and jumps with each word.", ""), (", words=None, glitch=None):", ", words=None):"),
                          ("self.spoken, words, glitch))", "self.spoken, words))"), ("spoken, words, glitch = job", "spoken, words = job"),
                          ("self.kept, self.glitch = (None, None), None", "self.kept = None, None"), (" or self.glitch) else 0.033", ") else 0.033"),
-                         (", left=left, glitch=False)", ", left=left)")):
+                         (", left=left, glitch=False, beat=False)", ", left=left)"),
+                         ("        if isinstance(glitch, tuple) and glitch[2]:\n            face = glitch[2].name\n            self.faces[face] = self.faces.get(face) or self._load_face(glitch[2])\n", "")):
             text = swap(text, old, new)
         text = swap(text, "new, length, way = None, VANISH, \"vanish\"", "new, length = None, VANISH")
         text = swap(text, "SPRAY = 64, 52        # room to the left of the bar and below it for loose blocks", "SPRAY = 0, 0")
@@ -114,12 +117,15 @@ def noelle(name, text):
         text = swap(text, "(mine or self.videos) or self.video.wanted else 0.3)  # a video can start right with the song", "mine else 1)")
         text = swap(text, "                self.video.stop()\n                time.sleep(10)\n        self.video.close()\n", "                time.sleep(10)\n")
         text = between(text, "    def _play_video(", "    def _show(", "")
+        text = between(text, "GLITCH = re.compile", "EARLY = ", "")
+        text = between(text, "def doubled(", "def is_song(", "")
         text = between(text, "                                broken = ", "                                self._show(words, min(", "")
-        text = between(text, "        words = re.sub(", "        print(f\"(Song line", "")
+        text = between(text, "        style, words = ", "        print(f\"(Song line", "")
         text = between(text, "        if glitch:", "        self.overlay.show(words", "")
         text = between(text, ",\n                                           (title, began", "\n                    before = at", ")")
-        for old, new in (('re.sub("^glitch:", "", words, flags=re.I).split()', "words.split()"), ("stay, times, glitch):", "stay, times):"),
-                         (", glitch=glitch and glitch[1])", ")"), ("from spotify import card\n", "")):
+        for old, new in (('[word.split(")+(")[0] for word in GLITCH.sub("", words).split()], last', "words.split(), last"), ("stay, times, glitch):", "stay, times):"),
+                         (", glitch=glitch and (glitch[1], 1.8 if style[1] else 1, PICTURES / style[2] if style[2] else None))", ")"),
+                         ('                                starts = doubled(GLITCH.sub("", words).split(), starts)\n', ""), ('PICTURES = FILE.parent / "pictures"\n', ""), ("from spotify import card\n", "")):
             text = swap(text, old, new)
     if name == "hey_claude.py":  # how she turns into Nicole
         text = swap(text, 'OTHER, HELLO = "Noelle", "Back at full speed."', 'OTHER, HELLO = "@@OTHER@@", "Oh! Um, hi there!"')
@@ -140,6 +146,7 @@ def noelle(name, text):
     if name == "quick.py":
         text = swap(text, "(nicole|claude)", f"({NAMES})")
     if name == "README.md":
+        text = re.sub(r"  `glitch: \.\.\.` breaks.*\n", "", text)
         text = swap(text, '"Nicole, equip the Thorn Ring" turns her into Noelle, and "Noelle, overclock" turns her back.', '"Noelle, overclock" turns her into @@OTHER@@, and "@@OTHER@@, equip the Thorn Ring" turns her back.')
         text = swap(text, '("Hey Nicole" and "Hey Claude" work too)', '("Hey Noelle" works too)')
         text = re.sub(r"- Her faces are the pictures.*\n", "- Her picture is `faces/happy.png`. Add wink, wonder, worried or unamused.png there to give her more faces.\n", text)
@@ -156,13 +163,13 @@ def build(who):
     for file in sorted(APP.rglob("*")):
         inside = file.relative_to(APP)
         if not file.is_file() or {"installer", "mockups", "original", "videos", "__pycache__"} & set(inside.parts) or file.suffix == ".zip" \
-                or file.name in ("files.json", "Song lines.txt", "nicole says the names.wav"):
+                or file.name in ("wa.png", "files.json", "Song lines.txt", "nicole says the names.wav"):
             continue
         name, data = inside.as_posix(), file.read_bytes()
         if name in YOURS:  # only the explanation, not your names
             data = ("".join(line for line in data.decode().splitlines(True) if line.startswith("#") or not line.strip()).rstrip() + "\n").encode()
         if who == "noelle":
-            if inside.parts[0] == "faces" or name in ("pictures/crack.png", "sounds/swap.wav", "sounds/overclock.wav", "songvideo.py"):
+            if inside.parts[0] == "faces" or name in ("pictures/crack.png", "pictures/wa.png", "sounds/swap.wav", "sounds/overclock.wav", "songvideo.py"):
                 continue
             if inside.parent == Path(".") and file.suffix in (".py", ".ps1", ".bat", ".md", ".txt"):
                 data = noelle(name, data.decode()).encode()

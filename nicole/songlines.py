@@ -12,8 +12,10 @@ from spotify import card
 from songvideo import SongVideo, length
 
 FILE = Path(__file__).parent / "Song lines.txt"
+GLITCH = re.compile(r"^(?:(wild) )?glitch(?: (\S+\.(?:png|jpe?g)))?:\s*", re.I)  # "wild glitch wa.png: (Wa) (Wa)+(Wa)" has two on one beat
 EARLY = 0.8  # seconds; the bar needs a moment to open
 STAY = 4  # seconds after the last word, unless the next line comes sooner
+PICTURES = FILE.parent / "pictures"
 HELP = """# Lines that show in the bar at a certain moment in a song. Write one per line, like this:
 #   song | time | what to show
 # For example (without the #):
@@ -55,6 +57,11 @@ def pace(words, last=None):
     if last and starts[-1]:
         starts = [start * last / starts[-1] for start in starts]
     return starts
+
+
+def doubled(words, starts):
+    """Also when the second word of each "(Wa)+(Wa)" starts: halfway to the next."""
+    return sorted(starts + [(starts[i] + starts[i + 1]) / 2 for i, word in enumerate(words[:-1]) if ")+(" in word])
 
 
 def is_song(wanted, title, artist):
@@ -130,11 +137,12 @@ class SongLines:
                         for number, (when, last, words) in enumerate(mine):
                             if before < when <= at:
                                 later = [other[0] for other in mine[number + 1:] if other[0] > when]
-                                starts = pace(re.sub("^glitch:", "", words, flags=re.I).split(), last - when if last else None)
+                                starts = pace([word.split(")+(")[0] for word in GLITCH.sub("", words).split()], last - when if last else None)
+                                starts = doubled(GLITCH.sub("", words).split(), starts)
                                 began = time.perf_counter() + when - (at - EARLY)
-                                broken = words.lower().startswith("glitch:")
+                                broken = GLITCH.match(words)
                                 self._show(words, min(starts[-1] + STAY, later[0] - when + 0.5 if later else 60), [began + s for s in starts],
-                                           (title, began + max((getattr(self.player, "ends", None) or 0) - when, starts[-1] + 1)) if broken else None)
+                                           (title, began + max((getattr(self.player, "ends", None) or 0) - when, starts[-1] + 0.3)) if broken else None)
                     before = at
                 else:
                     self._play_video(None)
@@ -169,11 +177,11 @@ class SongLines:
         """Only when the bar is free, or has a line or the song's name on it. She never cuts off an answer."""
         if (self.overlay.look or not self.overlay.jobs.empty()) and not self.overlay.casual:
             return
-        words = re.sub(r"^glitch:\s*", "", words, flags=re.I)
+        style, words = GLITCH.match(words), GLITCH.sub("", words).replace(")+(", ") (")
         print(f"(Song line: {words})")
         if glitch:  # it falls apart into the next song, which is often from the same album
             track = next((s["track"] for s in self.music.liked.songs if s["track"]["name"] == glitch[0]), None)
             images = track and track["album"].get("images")
             if images:
                 threading.Thread(target=self.overlay.cover, args=(card(track)[2],), daemon=True).start()
-        self.overlay.show(words, seconds=stay, casual="line", words=times, glitch=glitch and glitch[1])
+        self.overlay.show(words, seconds=stay, casual="line", words=times, glitch=glitch and (glitch[1], 1.8 if style[1] else 1, PICTURES / style[2] if style[2] else None))

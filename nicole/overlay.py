@@ -118,8 +118,12 @@ class Overlay:
         """Open to show a message. It closes again after the given number of seconds.
 
         A cover image takes the place of her face. With words, the times at which each word of the title is heard
-        (as in time.perf_counter), they scroll by one at a time. With glitch, the time the song ends, they break up instead."""
+        (as in time.perf_counter), they scroll by one at a time. With glitch, the time the song ends, they break up instead. That can also be
+        (time, how strong, picture): then the picture takes the place of her face, and jumps with each word."""
         art = self.cover(art_url)
+        if isinstance(glitch, tuple) and glitch[2]:
+            face = glitch[2].name
+            self.faces[face] = self.faces.get(face) or self._load_face(glitch[2])
         self.spoken, self.spoken_until, self.casual = {}, 0.0, casual
         self.jobs.put((title, subtitle, art, seconds, face, self.spoken, words, glitch))
 
@@ -322,9 +326,11 @@ class Overlay:
                 new = self._make_look(self.open_width, self.text, self.icon, face)
                 new.ticker = ticker
                 if ticker and glitch:
-                    ticker.glitch, self.glitch = True, SimpleNamespace(times=words, ends=glitch, left=None)
+                    ends, power, picture = glitch if isinstance(glitch, tuple) else (glitch, 1, None)
+                    ticker.glitch, ticker.beat = True, bool(picture)
+                    self.glitch = SimpleNamespace(times=words, ends=ends, left=None, power=power, beat=bool(picture))
                 elif glitch:
-                    self.glitch = SimpleNamespace(times=[now], ends=glitch, left=None)
+                    self.glitch = SimpleNamespace(times=[now], ends=glitch, left=None, power=1, beat=False)
                 new.scroll = self.scroll
                 if new.scroll:
                     new.scroll.spoken = spoken
@@ -429,6 +435,9 @@ class Overlay:
                 logo = tilts[round((math.sin(now * 5) + 1) / 2 * (len(tilts) - 1)) if look.busy else len(tilts) // 2]
             else:
                 logo = self._burst(self._px(30), (now * 1.6) % 1 if look.busy else 0)
+        if look.ticker and look.ticker.beat and tilts:  # it jumps on every beat
+            hit, side = self._beat(look.ticker.times, now)
+            logo = self._popped(tilts[round((side * hit * 0.9 + 1) / 2 * (len(tilts) - 1))], 1 + 0.09 * hit)
         size, edge = logo.shape[0], (self.h - logo.shape[0]) // 2
         self._blend(inside[edge:edge + size, edge:edge + size], logo)
         if self.cracked and look.text is not None:
@@ -633,6 +642,22 @@ class Overlay:
         whole.paste(picture, ((whole.width - picture.width) // 2, (whole.height - picture.height) // 2))
         self._blend(inside, self._to_layer(whole))
 
+    def _beat(self, times, now):
+        """How fresh the last beat is, from 1 to 0, and which way it jumps."""
+        heard = sum(now >= when - 0.02 for when in times) - 1
+        return (math.exp(-max(now - times[heard], 0) / 0.11) if heard >= 0 else 0), 1 if heard % 2 else -1
+
+    @staticmethod
+    def _popped(layer, zoom, turn=0, right=0, up=0):
+        """A picture made bigger around its middle, turned and moved a little."""
+        if zoom < 1.004:
+            return layer
+        height, width = layer.shape[:2]
+        cos, sin = math.cos(math.radians(turn)) / zoom, math.sin(math.radians(turn)) / zoom
+        x, y = width / 2 + right, height / 2 - up
+        moved = (cos, sin, width / 2 - cos * x - sin * y, -sin, cos, height / 2 + sin * x - cos * y)
+        return np.dstack([np.asarray(Image.fromarray(layer[..., i]).transform((width, height), Image.AFFINE, moved, Image.BILINEAR)) for i in range(4)])
+
     def _glitch_power(self, now):
         """How broken the bar is: a burst at each word, more and more towards the end of the song, and settling after it."""
         glitch = self.glitch
@@ -642,6 +667,10 @@ class Overlay:
         heard = sum(now >= when - 0.04 for when in glitch.times) - 1
         if heard < 0:
             return 0.5
+        if glitch.beat:
+            so_far = heard / max(len(glitch.times) - 1, 1)
+            power = max((0.55 + 0.4 * so_far) * max(1 - (now - glitch.times[heard] + 0.02) / 0.17, 0), 0.05 + 0.12 * so_far)
+            return power if so_far < 1 else max(power, 1.5 * min(max((now - glitch.ends + 0.75) / 0.75, 0), 1) ** 1.6)
         burst = 0.95 * max(1 - (now - glitch.times[heard] + 0.04) / 0.2, 0)
         power = max(burst, 0.1 + 0.14 * heard / max(len(glitch.times) - 1, 1))
         if heard == len(glitch.times) - 1:
@@ -650,7 +679,7 @@ class Overlay:
 
     def _break_up(self, canvas, now):
         """Rows jump sideways, blocks get mixed up, and red and blue come apart."""
-        power = self._glitch_power(now) * GLITCH
+        power = self._glitch_power(now) * GLITCH * self.glitch.power
         if self.glitch.left and now - self.glitch.left > 1.5:
             self.glitch = None
         if power <= 0.02:
@@ -716,7 +745,7 @@ class Overlay:
             shade = Image.new("RGBA", letters.size, (0, 0, 0, 0))
             shade.putalpha(letters.getchannel("A").filter(ImageFilter.GaussianBlur(2 * self.scale)).point(lambda a: a // 2))
             layers.append(self._to_layer(Image.alpha_composite(shade, letters)))
-        return SimpleNamespace(layers=layers, times=times, left=left, glitch=False)
+        return SimpleNamespace(layers=layers, times=times, left=left, glitch=False, beat=False)
 
     def _draw_words(self, inside, ticker, now):
         """The word that is heard now scrolls in from below, and pushes the one before it out at the top."""
@@ -730,6 +759,9 @@ class Overlay:
                 blocks = np.random.default_rng(heard).random((layer.shape[0] // size + 1, layer.shape[1] // size + 1)) < part
                 there = blocks.repeat(size, 0).repeat(size, 1)[:layer.shape[0], :layer.shape[1], None]
                 layer = np.where(there, layer, ticker.layers[heard - 1])
+            if ticker.beat:
+                hit, side = self._beat(ticker.times, now)
+                layer = self._popped(ticker.layers[heard], 1 + 0.38 * hit, 6 * side * hit, 7 * side * hit * self.scale, 5 * hit * self.scale)
             target = inside[:, ticker.left:ticker.left + layer.shape[1]]
             self._blend(target, layer[:, :target.shape[1]])
             return

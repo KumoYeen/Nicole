@@ -67,6 +67,7 @@ To test without a microphone, run `run.bat --type`.
 - When the music goes on to another song, the bar shows it for a few seconds. Turn that off with `SHOW = False` at the top of `nowplaying.py`.
 - Your own lines can show in the bar at a moment you pick in a song: click her icon, then **Song lines**, and write `song | time | line`.
   The words scroll by one at a time. `1:05-1:07` also says when the last word comes.
+  `glitch: ...` breaks up into the next song. `wild glitch cat.png: Hey Hey` is wilder, with `pictures/cat.png` jumping on each word.
 - If she says a name wrong, write how it sounds in `Pronunciations.txt`.
 - She starts when you sign in to Windows. To stop that, turn off Nicole in Task Manager under Startup apps.
 - She updates herself from GitHub a minute after she starts, and every four hours. Files you changed yourself are left alone. Turn it off with
