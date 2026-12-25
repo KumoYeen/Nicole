@@ -1,0 +1,20 @@
+NOELLE, A VOICE ASSISTANT FOR SPOTIFY
+
+You need: Windows 10 or 11, a microphone, internet, about 9 GB of free space, and Spotify Premium.
+An NVIDIA graphics card makes her faster, but she works without one.
+
+1. Copy the zip to the other PC, right-click it and choose Extract All.
+2. Open the new folder and double-click "Install Noelle".
+   If Windows says it protected your PC, that is because the file isn't from a known company.
+   Click "More info", then "Run anyway".
+3. She asks what to call you, then downloads what she needs, which can take a while.
+   If something asks about terms, read them and answer Y.
+4. At the end she asks for a Spotify Client ID. It is free:
+   - Go to https://developer.spotify.com/dashboard, sign in and create an app. Any name works.
+   - Set the Redirect URI to exactly http://127.0.0.1:8765/callback and tick Web API.
+   - Copy the Client ID, paste it in the window, and approve the login in the browser.
+   If you already made an app there, you can use its Client ID again.
+
+Then say: "Noelle, play my liked songs."
+
+She starts by herself whenever you sign in to Windows, and updates herself. If something stops halfway, run "Install Noelle" again.

@@ -1,0 +1,166 @@
+"""Builds Nicole and Noelle for GitHub, from the code in the folder above.
+
+    python installer/pack.py             fills the folder for GitHub (then commit and push it), and makes Noelle's zip
+
+Noelle is Nicole's code with another name, picture, sound and personality. Nothing personal goes in."""
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).parent
+APP = HERE.parent
+REPO = APP.parent / "nicole-and-noelle"  # the folder that is on GitHub
+WEB = "https://raw.githubusercontent.com/KumoYeen/Nicole/main/"
+YOURS = ("Artist names.txt", "Song names.txt", "Pronunciations.txt")  # these start empty, and updates never touch them
+NAMES = r"noel(?:le?)?|no[ëe]lle?|nowell|no[ -]elle?"
+
+PERSONALITY = '''SYSTEM = """You are Noelle, a cheerful young reindeer who lives in the user's Windows PC as their voice assistant. \\
+You control Spotify, and YouTube Music for what isn't on Spotify, and answer quick questions.
+
+ABOUT_USER
+
+Your personality: sweet, gentle and a little shy, and very eager to help. You get flustered by compliments, you scare easily but are braver than \\
+you think, and you love Christmas, snow and music. You giggle at silly things and are never unkind. Show this through how you say things, not by \\
+describing yourself. When someone is sad or worried, be kind first. Facts must always be correct; if you don't know \\
+something, say so. You can't see or remember anything outside this conversation, so never pretend to.
+
+How you sound. These only show the tone, so always answer in new words of your own:
+"My sandcastle fell over." - "Oh no! I bet it was really pretty, though."
+"Can you water my plants?" - "I wish I could! I'm sort of stuck in here, sorry."
+"Your voice is nice." - "Oh! Um, thank you. That's really sweet of you."
+You can tell jokes: when asked, always tell a short, silly one. Don't end with an offer of help or music.
+'''
+
+
+def swap(text, old, new):
+    assert text.count(old) == 1, f"{text.count(old)} times in the code: {old[:70]}"
+    return text.replace(old, new)
+
+
+def between(text, start, end, new):
+    i = text.index(start)
+    return text[:i] + new + text[text.index(end, i):]
+
+
+def noelle(name, text):
+    """One of Nicole's files, as Noelle's."""
+    if name == "ears.py":
+        text = between(text, "# Ways the speech engine spells", "# Just \"Nicole\"",
+                       f'# Ways the speech engine spells "Hey Noelle".\nWAKE = re.compile(r"\\b(?:hey|hay|hei|hey,? hey)[\\s,.!-]+(?:{NAMES})\\b[\\s,.!?:;-]*", re.I)\n\n')
+        assert text.count("nicole?|nichole?|nicolle|nikole?|nick cole") == 2
+        text = text.replace("nicole?|nichole?|nicolle|nikole?|nick cole", NAMES)
+        text = swap(text, "|kidman|scherzinger", "|gallagher|coward")
+    if name == "brain.py":
+        text = between(text, 'SYSTEM = """You are Nicole', "\nAnswer general questions straight", PERSONALITY)
+    if name == "overlay.py":  # no nanites: it slides and fades
+        text = between(text, "    def _draw_sweep(", "    def _paint_block(", (HERE / "noelle" / "slide.py").read_text(encoding="utf-8"))
+        text = between(text, "    def _paint_block(", "    @staticmethod\n    def _blend", "")
+        text = swap(text, """        if self.look and self.look.busy and self.look.face == "wonder":
+            self._draw_orbit(canvas, now)
+""", "")
+        text = swap(text, " + (0.12 if self.job else 0.45)", "")
+        text = swap(text, "It appears, changes and disappears through green blocks, like Nicole's nanites in the comics.", "It slides and fades between messages.")
+        text = swap(text, "APPEAR, SWAP, OPEN, VANISH = 0.55, 0.35, 0.5, 0.7  # how long each block effect takes, in seconds",
+                    "APPEAR, SWAP, OPEN, VANISH = 0.35, 0.25, 0.4, 0.35  # how long each change takes, in seconds")
+        # The grid of blocks isn't needed either.
+        text = swap(text, "        self._prepare_blocks()\n", "")
+        text = between(text, "    def _prepare_blocks(", "    def _make_look(", "")
+        text = between(text, "        # Which blocks the pill covers\n", "        start = max(left - self.pad, 0)", "        left = self.pad + cut\n")
+        text = swap(text, " covers=covers,", "")
+        text = between(text, "    def _order(", "    def _look_behind(", "")
+        text = between(text, "        # Both pictures are made once", "        self.sweep.began = time.perf_counter()",
+                       "        self.behind_now = self._blurred()\n        self.sweep = SimpleNamespace(length=length)\n")
+        text = swap(text, """            if self.look and self.look.wave:  # it already moves while it's appearing
+                self.sweep.after = self._compose(self.look, self.behind_now, now)
+""", "")
+        text = re.sub(r"(?m)^(?:BLOCK|GREENS) = .*\n", "", text)
+        text = re.sub(r", way = (APPEAR|SWAP|OPEN|VANISH), \"\w+\"", r" = \1", text)
+        text = swap(text, "new, length, way = None, VANISH, \"vanish\"", "new, length = None, VANISH")
+        text = swap(text, "SPRAY = 64, 52        # room to the left of the bar and below it for loose blocks", "SPRAY = 0, 0")
+    if name == "jokes.py":
+        text = swap(text, "What do you call a lynx in a computer? Me. That was not a joke, I am simply proud of it.",
+                    "What do you call a reindeer with bad manners? Rude-olph. Sorry, that one is terrible.")
+    if name == "quick.py":
+        text = swap(text, "(nicole|claude)", f"({NAMES})")
+    if name == "README.md":
+        text = swap(text, '("Hey Nicole" and "Hey Claude" work too)', '("Hey Noelle" works too)')
+        text = re.sub(r"- Her faces are the pictures.*\n", "- Her picture is `faces/happy.png`. Add wink, wonder, worried or unamused.png there to give her more faces.\n", text)
+        text = text.replace(" and she shows `faces/unamused.png`", "")
+        text = text.replace("- FL Studio questions", "- With your own copy of the FL Studio manual, FL Studio questions")
+        text = text.replace("- She knows your D&D character, and reads", "- Give her the link to your D&D character sheet, and she reads")
+    text = text.replace(".hey-claude", ".noelle").replace("Start Hey Claude", "Start Noelle")
+    return text.replace("Nicole", "Noelle").replace("nicole", "noelle").replace("NICOLE", "NOELLE")
+
+
+def build(who):
+    """All files of one of them, as {name: contents}."""
+    files = {}
+    for file in sorted(APP.rglob("*")):
+        inside = file.relative_to(APP)
+        if not file.is_file() or {"installer", "mockups", "original", "__pycache__"} & set(inside.parts) or file.suffix == ".zip" \
+                or file.name in ("files.json", "nicole says the names.wav"):
+            continue
+        name, data = inside.as_posix(), file.read_bytes()
+        if name in YOURS:  # only the explanation, not your names
+            data = ("".join(line for line in data.decode().splitlines(True) if line.startswith("#") or not line.strip()).rstrip() + "\n").encode()
+        if who == "noelle":
+            if inside.parts[0] == "faces":
+                continue
+            if inside.parent == Path(".") and file.suffix in (".py", ".ps1", ".bat", ".md", ".txt"):
+                data = noelle(name, data.decode()).encode()
+            name = name.replace("Start Hey Claude", "Start Noelle")
+        files[name] = data
+    if who == "noelle":
+        files["faces/happy.png"] = (HERE / "noelle" / "happy.png").read_bytes()
+        files["faces/tray.ico"] = (HERE / "noelle" / "tray.ico").read_bytes()
+        files["sounds/listening.wav"] = (HERE / "noelle" / "listening.wav").read_bytes()  # when she hears her name
+    listed = {name: hashlib.sha256(data).hexdigest() for name, data in files.items() if name not in YOURS}
+    files["files.json"] = json.dumps({"from": f"{WEB}{who}/", "files": listed}, indent=1).encode()
+    return files
+
+
+def windows(file, **words):
+    """A file for the other PC, with the line ends Windows likes."""
+    text = (HERE / file).read_text(encoding="ascii")
+    for word, value in words.items():
+        text = text.replace(word, value)
+    return text.replace("\n", "\r\n").encode()
+
+
+def main():
+    both = {who: build(who) for who in ("nicole", "noelle")}
+    freeze = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True, check=True).stdout.encode()
+    shared = {"install.ps1": windows("install.ps1"), "versions.txt": freeze}
+    everything = {**shared, "README.md": (HERE / "README for GitHub.md").read_bytes(), ".gitattributes": b"* -text\n"}
+    for who, files in both.items():
+        everything[f"Install {who.title()}.bat"] = windows("Install.bat", WHO=who.title())
+        everything.update({f"{who}/{name}": data for name, data in files.items()})
+    for file in sorted(HERE.rglob("*")):
+        if file.is_file() and "__pycache__" not in file.parts:
+            everything["installer/" + file.relative_to(HERE).as_posix()] = file.read_bytes()
+
+    REPO.mkdir(exist_ok=True)
+    for old in REPO.rglob("*"):
+        name = old.relative_to(REPO).as_posix()
+        if old.is_file() and not name.startswith(".git/") and name not in everything:
+            old.unlink()
+    for name, data in everything.items():
+        (REPO / name).parent.mkdir(parents=True, exist_ok=True)
+        (REPO / name).write_bytes(data)
+    # Nicole here has all of this already, so updates only bring what others changed.
+    (APP / "files.json").write_bytes(both["nicole"]["files.json"])
+
+    out, top = APP / "Noelle for another PC.zip", "Noelle for another PC/"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in {**shared, "Install Noelle.bat": everything["Install Noelle.bat"], "READ ME FIRST.txt": windows("READ ME FIRST.txt"),
+                           **{f"noelle/{name}": data for name, data in both["noelle"].items()}}.items():
+            z.writestr(top + name, data)
+    print(f"{len(everything)} files for GitHub, {sum(map(len, everything.values())) / 1e6:.1f} MB. {out.name}: {out.stat().st_size / 1e6:.1f} MB")
+
+
+if __name__ == "__main__":
+    main()

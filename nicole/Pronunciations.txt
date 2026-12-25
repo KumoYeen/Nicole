@@ -1,0 +1,5 @@
+# How Nicole should say names she gets wrong. Write one per line, like this:
+#   the name = how it sounds, in plain English
+# For example (without the #):
+#   Siobhan = shi-vawn
+# Between slashes, you can give the exact sounds instead. Save this file and it works straight away.

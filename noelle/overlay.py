@@ -1,0 +1,563 @@
+"""A glass bubble in the top right corner of the main screen, which opens to show a response.
+
+It slides and fades between messages.
+
+It never takes keyboard focus.
+
+While the bar is visible, it reads the bit of screen behind itself many times a second, then blurs, bends and
+tints it to look like glass. Those pixels stay in memory and are never saved or sent anywhere.
+"""
+import collections
+import ctypes
+import io
+import math
+import queue
+import threading
+import time
+from ctypes import wintypes
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import requests
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+
+# ---- look (sizes are for a 100% scaled screen) ----
+WIDTH, HEIGHT, MARGIN = 420, 68, 14  # WIDTH is the most it opens; short messages open less
+APPEAR, SWAP, OPEN, VANISH = 0.35, 0.25, 0.4, 0.35  # how long each change takes, in seconds
+STAY = 2.5            # seconds a message stays after its last word
+GREETING, GREETING_WIDTH = "What can I help you with?", 330
+# The wave that moves with your voice. For Siri's own colours: (40, 120, 255), (255, 45, 85), (50, 215, 130)
+WAVE = np.array([(20, 190, 95), (150, 240, 60), (30, 200, 215)], np.float32) / 255  # red, green, blue
+LINE = 18             # height of a line in a scrolling message
+SPRAY = 0, 0
+BLUR = 3.0            # how frosted the glass is
+BEND, BEND_AREA = 16, 20  # how strongly, and how far in, the edges bend what's behind
+TINT = (24, 22, 24)
+TINT_ON_DARK, TINT_ON_LIGHT = 0.22, 0.62  # more tint over bright windows, so the text stays readable
+FACES = Path(__file__).parent / "faces"  # happy, wink, worried and wonder.png; without them, a star is drawn
+ICON_SIZE, SWAY = 64, 4  # SWAY is how many degrees it tilts while listening or thinking
+ORANGE = (240, 138, 104)
+SHADOW = 18           # room around the bar for its shadow
+
+user32, gdi32 = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+H, I = wintypes.HANDLE, ctypes.c_int
+for function, result, arguments in (
+        (user32.GetDC, H, [H]),
+        (user32.CreateWindowExW, H, [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD] + [I] * 4 + [H] * 4),
+        (user32.SetWindowPos, wintypes.BOOL, [H, H] + [I] * 4 + [wintypes.UINT]),
+        (user32.SetWindowDisplayAffinity, wintypes.BOOL, [H, wintypes.DWORD]),
+        (user32.UpdateLayeredWindow, wintypes.BOOL, [H, H, ctypes.c_void_p, ctypes.c_void_p, H, ctypes.c_void_p,
+                                                     wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]),
+        (gdi32.CreateCompatibleDC, H, [H]), (gdi32.SelectObject, H, [H, H]),
+        (gdi32.CreateDIBSection, H, [H, ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p, H, wintypes.DWORD]),
+        (gdi32.BitBlt, wintypes.BOOL, [H, I, I, I, I, H, I, I, wintypes.DWORD])):
+    function.restype, function.argtypes = result, arguments
+
+
+class Bitmap:
+    """A Windows bitmap whose pixels are also a numpy array (height, width, BGRA)."""
+
+    def __init__(self, width, height):
+        header = (ctypes.c_int32 * 10)(40, width, -height, 1 | 32 << 16)
+        bits = ctypes.c_void_p()
+        self.dc = gdi32.CreateCompatibleDC(None)
+        gdi32.SelectObject(self.dc, gdi32.CreateDIBSection(self.dc, header, 0, ctypes.byref(bits), None, 0))
+        buffer = (ctypes.c_uint8 * (width * height * 4)).from_address(bits.value)
+        self.pixels = np.frombuffer(buffer, np.uint8).reshape(height, width, 4)
+
+
+class Overlay:
+    def __init__(self):
+        self.jobs = queue.Queue()
+        self.look, self.closed = None, False
+        self.heard = collections.deque(maxlen=40)  # how loud it was, and when to show that
+        self.spoken = {}  # when each word of the message is spoken, by its number
+        self.spoken_until = 0.0
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def close(self):
+        """Take the bar away for good, to make room for a new one."""
+        self.closed = True
+
+    def bubble(self, face="happy"):
+        """Open with a wave that moves with your voice, while listening."""
+        self.jobs.put(("listen", face))
+
+    def hear(self, block):
+        """Move the wave with this bit of sound from the microphone. Safe to call all the time."""
+        if self.look and self.look.wave:
+            now = time.perf_counter()
+            for i, part in enumerate(np.array_split(block, 4)):
+                self.heard.append((now + i * len(block) / 4 / 16000, float(np.sqrt(np.mean(part ** 2)))))
+
+    def think(self):
+        """Show just her face in a round bubble, while working on a request."""
+        self.jobs.put("wonder")
+
+    def show(self, title, subtitle="", art_url=None, seconds=6, face="happy"):
+        """Open to show a message. It closes again after the given number of seconds.
+
+        A cover image takes the place of her face."""
+        art = None
+        if art_url:
+            try:
+                art = Image.open(io.BytesIO(requests.get(art_url, timeout=5).content)).convert("RGB")
+            except (requests.RequestException, OSError):
+                pass  # no cover is fine
+        self.spoken, self.spoken_until = {}, 0.0
+        self.jobs.put((title, subtitle, art, seconds, face, self.spoken))
+
+    def follow(self, word, starts, end):
+        """Scroll a long message along with the voice. Voice.say calls this for each sentence."""
+        self.spoken.update(enumerate(starts, word))
+        self.spoken_until = end
+
+    def hide(self):
+        self.jobs.put(None)
+
+    # ---- everything below runs on the window's own thread ----
+
+    def _run(self):
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        # Smooth movement matters more than the speech engines, which use every processor core while she answers.
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetThreadPriority(wintypes.HANDLE(kernel32.GetCurrentThread()), 2)
+        ctypes.windll.winmm.timeBeginPeriod(1)  # Windows timers are 16 ms apart otherwise
+        self.scale = user32.GetDpiForSystem() / 96
+        self.w, self.h, self.pad = self._px(WIDTH), self._px(HEIGHT), self._px(SHADOW)
+        self.full = (self.w + 2 * self.pad, self.h + 2 * self.pad)
+        area = wintypes.RECT()
+        user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)  # screen without the taskbar
+        self.x = area.right - self.w - self._px(MARGIN) - self.pad
+        self.y = area.top + self._px(MARGIN) - self.pad
+
+        self.spray = (self._px(SPRAY[0]), self._px(SPRAY[1]))
+        self.size = (self.full[0] + self.spray[0], self.full[1] + self.spray[1])
+        # Transparent, clicks pass through, never takes the keyboard, on top, not in the taskbar or Alt+Tab.
+        self.window = user32.CreateWindowExW(0x80000 | 0x20 | 0x08000000 | 0x8 | 0x80, "Static", "Noelle", 0x80000000,
+                                             self.x - self.spray[0], self.y, *self.size, None, None, None, None)
+        # Hidden from screen capture, so the bar doesn't see itself. Without that, use one still picture.
+        self.live = bool(user32.SetWindowDisplayAffinity(self.window, 0x11))
+
+        self.screen = user32.GetDC(None)
+        self.behind, self.output = Bitmap(*self.full), Bitmap(*self.size)
+        self._prepare_glass()
+        self.text = np.zeros((self.h, self.w, 4), np.float32)
+        self.icon, self.job, self.hide_at = None, None, None
+        self.faces = {file.stem: self._load_face(file) for file in FACES.glob("*.png")}
+        # What is on screen now, what it is changing from, and when that change began. None is an empty screen.
+        self.look = self.old = self.sweep = None
+        self.shown, self.scroll = False, None
+        self.behind_now, self.blurred_at = None, 0.0
+        note = wintypes.MSG()
+        while True:
+            began = time.perf_counter()
+            if self.closed:
+                user32.DestroyWindow(self.window)
+                return
+            self._tick()
+            while user32.PeekMessageW(ctypes.byref(note), None, 0, 0, 1):
+                user32.DispatchMessageW(ctypes.byref(note))
+            wait = 0.016 if self.sweep or self.look and (self.look.scroll or self.look.wave) else 0.033
+            time.sleep(max(0.004, wait - (time.perf_counter() - began)))
+
+    def _px(self, n):
+        return round(n * self.scale)
+
+    def _prepare_glass(self):
+        """Work out once, for every pixel, how the pill's shape bends and lights it."""
+        fw, fh = self.full
+        yy, xx = np.mgrid[0:fh, 0:fw].astype(np.float32) + 0.5
+        radius = self.h / 2
+        # Distance to the pill's edge (negative inside), and the direction pointing out of it.
+        dx = np.abs(xx - fw / 2) - (self.w / 2 - radius)
+        side = np.sign(xx - fw / 2) * np.maximum(dx, 0)
+        up = yy - fh / 2
+        length = np.maximum(np.hypot(side, up), 1e-3)
+        distance, nx, ny = length - radius, side / length, up / length
+        self.mask = np.clip(0.5 - distance, 0, 1)[..., None]
+
+        near_edge = np.clip(1 + distance / self._px(BEND_AREA), 0, 1) ** 2
+        shift = near_edge * self._px(BEND)
+        self.shift_x, self.shift_y = nx * shift, ny * shift
+        self.xx, self.yy = xx, yy
+
+        # Light from the top left, with a fainter reflection at the bottom right.
+        facing = -(nx * 0.55 + ny * 0.83)
+        rim = np.exp(-((distance + 1.1 * self.scale) / (0.9 * self.scale)) ** 2)
+        glow = np.clip(1 + distance / self._px(12), 0, 1) ** 3
+        light = rim * (0.18 + 0.62 * np.maximum(facing, 0) ** 1.5 + 0.34 * np.maximum(-facing, 0) ** 2)
+        light += glow * 0.10 + 0.07 * np.clip(1 - (yy - self.pad) / (self.h * 0.55), 0, 1)
+        self.light = np.clip(light, 0, 0.9)[..., None]
+
+        shadow = Image.fromarray((self.mask[..., 0] * 255).astype(np.uint8)).filter(
+            ImageFilter.GaussianBlur(self.pad / 3))
+        shadow = np.roll(np.asarray(shadow, np.float32) / 255, self._px(3), axis=0)
+        self.shadow = (shadow * 0.34)[..., None] * (1 - self.mask)
+
+    def _make_look(self, width, text=None, icon=None, face="happy", busy=False):
+        """Cut the full-width pill's map down to this width: same round ends, less middle, right end fixed."""
+        fw, fh = self.full
+        cut, end = self.w - width, self.pad + self.h // 2
+        columns = np.arange(fw)
+        columns = np.where(columns < cut + end, np.maximum(columns - cut, 0), columns)
+        left = self.pad + cut
+        start = max(left - self.pad, 0)  # nothing to draw further left
+        used = columns[start:]
+        from_x = np.clip(self.xx[:, start:] - self.shift_x[:, used], 0, fw - 1).astype(np.intp)
+        from_y = np.clip(self.yy[:, start:] - self.shift_y[:, used], 0, fh - 1).astype(np.intp)
+        return SimpleNamespace(
+            width=width, left=left, start=start, text=text, icon=icon, face=face, busy=busy, scroll=None, wave=None,
+            mask=self.mask[:, used], light=self.light[:, used], shadow=self.shadow[:, used],
+            source=from_y * fw + from_x)
+
+    def _tick(self):
+        now = time.perf_counter()
+        try:
+            while True:
+                self.job = (self.jobs.get_nowait(),)  # only the latest matters
+        except queue.Empty:
+            pass
+        until = max(self.spoken_until, self.look.scroll.until if self.look and self.look.scroll else 0) + STAY
+        if self.hide_at and now >= max(self.hide_at, until) and not self.job:
+            self.job = (None,)
+        if self.sweep and now - self.sweep.began > self.sweep.length:
+            self.sweep = self.old = None
+        if self.job and not self.sweep:
+            self._apply(self.job[0], now)
+            self.job = None
+        if self.look or self.sweep:
+            self._draw(now)
+            if not self.shown:
+                self._show_window(True)
+        elif self.shown:
+            self._show_window(False)
+
+    def _show_window(self, shown):
+        """Show or hide it without taking the keyboard from what you're using."""
+        self.shown = shown
+        user32.SetWindowPos(self.window, H(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | (0x40 if shown else 0x80))
+
+    def _apply(self, job, now):
+        """Start changing to a new look."""
+        old, self.hide_at = self.look, None
+        if job is None:
+            if not old:
+                return
+            new, length = None, VANISH
+        else:
+            if not old and not self.live:
+                self._look_behind()
+            if isinstance(job, tuple) and job[0] == "listen":
+                if old and old.wave:
+                    return
+                new = self._make_look(self._px(GREETING_WIDTH), self._greeting(), face=job[1], busy=True)
+                new.wave = SimpleNamespace(level=0.0, loudest=0.02, turn=0.0, drawn=now)
+                self.heard.clear()
+            elif isinstance(job, str):  # only her face
+                if old and old.busy and old.face == job:
+                    return
+                new = self._make_look(self.h, face=job, busy=True)
+            else:
+                title, subtitle, art, seconds, face, spoken = job
+                self.hide_at = now + seconds
+                self._write(title, subtitle, art)
+                new = self._make_look(self.open_width, self.text, self.icon, face)
+                new.scroll = self.scroll
+                if new.scroll:
+                    new.scroll.spoken = spoken
+            if not old:
+                length = APPEAR
+            elif old.width == new.width == self.h:
+                length = SWAP
+            else:
+                length = OPEN
+        self.old, self.look = old, new
+        self.behind_now = self._blurred()
+        self.sweep = SimpleNamespace(length=length)
+        self.sweep.began = time.perf_counter()
+
+    def _look_behind(self):
+        gdi32.BitBlt(self.behind.dc, 0, 0, *self.full, self.screen, self.x, self.y, 0x00CC0020)
+
+    def _blurred(self):
+        if self.live:
+            self._look_behind()
+        picture = Image.fromarray(self.behind.pixels[..., :3]).filter(ImageFilter.GaussianBlur(BLUR * self.scale))
+        return np.asarray(picture, np.float32).reshape(-1, 3) / 255
+
+    def _draw(self, now):
+        canvas = np.zeros((self.size[1], self.size[0], 4), np.float32)  # colours already multiplied by alpha
+        bar = canvas[:self.full[1], self.spray[0]:]
+        if self.sweep:
+            self._draw_sweep(canvas, bar, now)
+        else:
+            if not (self.look.scroll or self.look.wave) or now - self.blurred_at > 0.1:  # smooth scrolling matters more than what's behind
+                self.behind_now, self.blurred_at = self._blurred(), now
+            bar[:] = self._compose(self.look, self.behind_now, now)
+
+        self.output.pixels[:] = (np.clip(canvas, 0, 1) * 255).astype(np.uint8)
+        size, origin = (ctypes.c_long * 2)(*self.size), (ctypes.c_long * 2)(0, 0)
+        place = (ctypes.c_long * 2)(self.x - self.spray[0], self.y)
+        blend = (ctypes.c_ubyte * 4)(0, 0, 255, 1)
+        user32.UpdateLayeredWindow(self.window, None, place, size, self.output.dc, origin, 0, blend, 2)
+
+    def _compose(self, look, behind, now):
+        """Draw one look in full: glass, words, and her face or the cover."""
+        picture = np.zeros((self.full[1], self.full[0], 4), np.float32)
+        if look is None:
+            return picture
+        glass, mask = behind.take(look.source, axis=0), look.mask
+        grey = glass.mean(axis=2, keepdims=True)
+        glass = np.clip(grey + (glass - grey) * 1.35, 0, 1)  # richer colours, like thick glass
+        brightness = float((grey * mask).sum() / mask.sum())
+        tint = TINT_ON_DARK + (TINT_ON_LIGHT - TINT_ON_DARK) * brightness
+        glass = glass * (1 - tint) + np.array(TINT[::-1], np.float32) / 255 * tint
+        glass += (1 - glass) * look.light
+
+        left = look.left - look.start
+        inside = glass[self.pad:self.pad + self.h, left:left + look.width]
+        if look.scroll:
+            self._blend(inside, self._scrolled(look.scroll, now)[:, :look.width])
+        elif look.text is not None:
+            self._blend(inside, look.text[:, :look.width])
+        if look.wave:
+            self._draw_wave(inside, look.wave, now)
+        logo = look.icon
+        if logo is None:
+            tilts = self.faces.get(look.face) or self.faces.get("happy")
+            if tilts:
+                logo = tilts[round((math.sin(now * 5) + 1) / 2 * (len(tilts) - 1)) if look.busy else len(tilts) // 2]
+            else:
+                logo = self._burst(self._px(30), (now * 1.6) % 1 if look.busy else 0)
+        size, edge = logo.shape[0], (self.h - logo.shape[0]) // 2
+        self._blend(inside[edge:edge + size, edge:edge + size], logo)
+        picture[:, look.start:, :3] = glass * mask
+        picture[:, look.start:, 3:] = mask + look.shadow
+        return picture
+
+    def _draw_sweep(self, canvas, bar, now):
+        """Slide and fade from the old look to the new one."""
+        part = min(max((now - self.sweep.began) / self.sweep.length, 0), 1)
+        ease = 1 - (1 - part) ** 3
+        old, new = self.old, self.look
+        widths = (old or new).width, (new or old).width
+        if not old:  # she arrives as a bubble that opens
+            widths = self.h, new.width
+        elif not new:
+            widths = old.width, self.h
+        width = round(widths[0] + (widths[1] - widths[0]) * ease)
+        fade = ease if not old else 1 - part ** 2 if not new else min(part / 0.5, 1)
+        picture = self._at_width(new or old, width, now)
+        if old and new:
+            if fade < 1:
+                picture = picture * fade + self._at_width(old, width, now) * (1 - fade)
+        else:  # it comes down from above, and goes back up
+            up = round((1 - fade) * self.pad * 0.8)
+            picture[:picture.shape[0] - up] = picture[up:].copy()
+            picture *= fade
+        bar[:] = picture
+
+    def _at_width(self, look, width, now):
+        """A look, drawn at another width."""
+        if width != look.width:
+            resized = self._make_look(width, look.text, look.icon, look.face, look.busy)
+            resized.scroll = look.scroll
+            resized.wave = look.wave if width > self._px(150) else None  # it needs some room
+            look = resized
+        return self._compose(look, self.behind_now, now)
+
+    @staticmethod
+    def _blend(target, layer):
+        cover = layer[..., 3:]
+        target[:] = target * (1 - cover) + layer[..., :3] * cover
+
+    @staticmethod
+    def _to_layer(image):
+        return np.asarray(image, np.float32)[..., [2, 1, 0, 3]] / 255
+
+    def _load_face(self, file):
+        """Prepare a face at each tilt, cut to the round shape of the bubble."""
+        tilts = []
+        try:
+            face = Image.open(file).convert("RGBA")
+        except OSError:
+            return tilts
+        size = self._px(ICON_SIZE)
+        big = size * 4
+        face = face.resize((big, big), Image.LANCZOS)
+        circle = Image.new("L", (big, big), 0)
+        ImageDraw.Draw(circle).ellipse((0, 0, big - 1, big - 1), fill=255)
+        for step in range(-12, 13):
+            tilted = face.rotate(SWAY * step / 12, Image.BICUBIC, center=(big / 2, big))
+            tilted.putalpha(ImageChops.multiply(tilted.getchannel("A"), circle))
+            tilts.append(self._to_layer(tilted.resize((size, size), Image.LANCZOS)))
+        return tilts
+
+    def _burst(self, size, turn):
+        big = size * 3
+        image = Image.new("RGBA", (big, big), ORANGE + (0,))
+        draw = ImageDraw.Draw(image)
+        for ray in range(12):
+            angle = math.tau * (ray + turn * 2) / 12
+            length = big * (0.46 if ray % 2 else 0.38)
+            draw.line([(big / 2, big / 2), (big / 2 + math.cos(angle) * length, big / 2 + math.sin(angle) * length)],
+                      fill=ORANGE + (255,), width=round(big * 0.06))
+        return self._to_layer(image.resize((size, size), Image.LANCZOS))
+
+    def _greeting(self):
+        """The words above the wave."""
+        words = Image.new("L", (self.w, self.h), 0)
+        middle = (self._px(74) + self._px(GREETING_WIDTH - 28)) / 2
+        ImageDraw.Draw(words).text((middle, self.h / 2 - self._px(15)), GREETING, fill=255, anchor="mm",
+                                   font=pick_font(GREETING, self._px(13), True))
+        shade = words.filter(ImageFilter.GaussianBlur(2 * self.scale)).point(lambda a: a // 2)
+        return self._to_layer(Image.composite(Image.new("RGBA", words.size, (255, 255, 255, 255)),
+                                              Image.merge("RGBA", [Image.new("L", words.size, 0)] * 3 + [shade]), words))
+
+    def _draw_wave(self, inside, wave, now):
+        """Draw soft coloured hills, mirrored below, that grow with your voice. They are white where they overlap."""
+        while self.heard and self.heard[0][0] <= now:
+            loudness = self.heard.popleft()[1]
+            wave.loudest = max(wave.loudest * 0.995, loudness)  # so it suits quiet and loud microphones
+            wave.goal = (loudness / wave.loudest) ** 0.7 if loudness > wave.loudest * 0.08 else 0
+        passed, wave.drawn = min(now - wave.drawn, 0.1), now
+        goal = getattr(wave, "goal", 0)
+        wave.level += (goal - wave.level) * (1 - math.exp(-(22 if goal > wave.level else 7) * passed))
+        wave.turn += passed * (1.2 + 3 * wave.level)
+
+        left, right = self._px(74), inside.shape[1] - self._px(26)
+        middle, tall = self.h / 2 + self._px(10), self._px(15)
+        top, bottom = round(middle - tall) - 1, round(middle + tall) + 2
+        x = np.linspace(-1, 1, right - left, dtype=np.float32)
+        away = np.abs(np.arange(top, bottom, dtype=np.float32)[:, None] - middle)
+        ends = np.clip(1 - x ** 2, 0, 1) ** 2  # flat at both ends
+        light, cover = np.zeros((bottom - top, right - left, 3), np.float32), 0
+        for i, colour in enumerate(WAVE):
+            hills = 0
+            for j in range(3):
+                seed = i * 2.1 + j * 1.7
+                place = 0.62 * math.sin(wave.turn * (0.31 + 0.07 * j) + seed * 2.3)
+                size = 0.55 + 0.45 * math.sin(wave.turn * (1.1 + 0.23 * j) + seed)
+                hills = np.maximum(hills, size * np.exp(-((x - place) / (0.17 + 0.04 * j)) ** 2))
+            height = hills * ends * tall * (0.12 + 0.88 * wave.level)
+            shape = np.clip(height - away + 0.5, 0, 1) * np.clip(height, 0, 1)
+            shape *= 0.55 + 0.45 * np.clip(away / np.maximum(height, 1), 0, 1)  # brighter towards the edge
+            light += shape[..., None] * colour[::-1]
+            cover = np.maximum(cover, shape)
+        line = np.clip(1.1 * self.scale - away, 0, 1) * (1 - np.abs(x) ** 3) * 0.75  # the thin line through the middle
+        light += line[..., None]
+        cover = np.maximum(cover, line)
+        overlap = np.clip(light.sum(axis=2, keepdims=True) - 1.7, 0, 1) * 0.6
+        light = np.clip(light + overlap, 0, 1)
+        spot = inside[top:bottom, left:right]
+        spot *= 1 - 0.85 * cover[..., None]
+        spot += light * (1 - spot)
+
+    def _prepare_scroll(self, lines, font, left):
+        """Draw a long message on a tall strip, and note which line each word is on."""
+        line, edge = self._px(LINE), self.h  # an empty screenful above and below
+        strip = Image.new("L", (self.w, line * len(lines) + 2 * edge), 0)
+        draw, places = ImageDraw.Draw(strip), []
+        for row, words in enumerate(lines):
+            draw.text((left, edge + (row + 0.5) * line), " ".join(words), font=font, fill=255, anchor="lm")
+            places.extend([row] * len(words))
+        shade = strip.filter(ImageFilter.GaussianBlur(2 * self.scale))
+        reach = np.abs(np.arange(self.h) + 0.5 - self.h / 2) / self.scale
+        return SimpleNamespace(
+            letters=np.asarray(strip, np.float32) / 255, shade=np.asarray(shade, np.float32) / 510,
+            places=places, lines=len(lines), at=0.0, until=0.0, drawn=None, shown=time.perf_counter(),
+            fade=np.clip((LINE + 2 - reach) / 3, 0, 1).astype(np.float32)[:, None])
+
+    def _scrolled(self, scroll, now):
+        """The part of a long message to show now: the line being spoken, and the next one."""
+        times = [scroll.spoken.get(i) for i in range(len(scroll.places))]
+        scroll.until = 0.0
+        if not scroll.spoken:  # not spoken aloud, so go at reading speed
+            times = [scroll.shown + 2 + i / 3 for i in range(len(times))]
+            scroll.until = times[-1]
+        current = max(sum(at is not None and at <= now for at in times) - 1, 0)
+        goal = min(scroll.places[current], scroll.lines - 2)
+        passed = min(now - scroll.drawn, 0.1) if scroll.drawn else 0
+        scroll.drawn = now
+        scroll.at += (goal - scroll.at) * (1 - math.exp(-9 * passed))  # glides to the next line
+        top = self.h + (scroll.at + 1) * self._px(LINE) - self.h / 2
+        whole, part = int(top), top - int(top)
+        cut = lambda strip: strip[whole:whole + self.h] * (1 - part) + strip[whole + 1:whole + 1 + self.h] * part
+        letters = cut(scroll.letters) * scroll.fade
+        shade = cut(scroll.shade) * scroll.fade
+        layer = np.empty((self.h, self.w, 4), np.float32)
+        layer[..., :3] = letters[..., None]
+        layer[..., 3] = letters + shade * (1 - letters)
+        return layer
+
+    def _write(self, title, subtitle, art):
+        """Draw the words with a soft shadow, and work out how far to open for them."""
+        words = Image.new("RGBA", (self.w, self.h), (255, 255, 255, 0))
+        draw = ImageDraw.Draw(words)
+        left, room, middle = self._px(74), self.w - self._px(74 + 28), self.h / 2
+        big, small = pick_font(title, self._px(16), True), pick_font(subtitle or title, self._px(13), False)
+        self.scroll, lines = None, []
+        if subtitle:
+            lines = [(fit(title, big, room), big, 255, -10), (fit(subtitle, small, room), small, 215, 11)]
+        elif big.getlength(title) <= room:
+            lines = [(title, big, 255, 0)]
+        else:  # a longer reply, on two lines
+            wrapped = wrap(title, small, room)
+            if len(wrapped) > 2:
+                self.scroll = self._prepare_scroll(wrapped, small, left)
+                self.open_width = self.w
+            else:
+                lines = [(" ".join(line), small, 255, y) for line, y in zip(wrapped, (-9, 9))]
+        for text, font, strength, y in lines:
+            draw.text((left, middle + self._px(y)), text, font=font, fill=(255, 255, 255, strength), anchor="lm")
+        if lines:
+            self.open_width = min(self.w, left + round(max(font.getlength(text) for text, font, *_ in lines))
+                                  + self._px(28))
+        shade = Image.new("RGBA", words.size, (0, 0, 0, 0))
+        shade.putalpha(words.getchannel("A").filter(ImageFilter.GaussianBlur(2 * self.scale)).point(lambda a: a // 2))
+        self.text = self._to_layer(Image.alpha_composite(shade, words))
+        self.icon = None
+        if art:
+            size = self._px(50)
+            circle = Image.new("L", (size * 4, size * 4), 0)
+            ImageDraw.Draw(circle).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
+            cover = art.resize((size, size), Image.LANCZOS)
+            cover.putalpha(circle.resize((size, size), Image.LANCZOS))
+            self.icon = self._to_layer(cover)
+
+
+def wrap(text, font, room):
+    """Break text into lines of words. A word that is too long for a line is shortened."""
+    lines = [[]]
+    for word in text.split():
+        if lines[-1] and font.getlength(" ".join(lines[-1] + [word])) > room:
+            lines.append([])
+        lines[-1].append(fit(word, font, room))
+    return lines
+
+
+def pick_font(text, size, bold):
+    """Segoe UI has no Korean, Japanese or Chinese letters, so song names in those need another font."""
+    names = ["seguisb.ttf" if bold else "segoeui.ttf"]
+    if any("\uac00" <= c <= "\ud7a3" or "\u1100" <= c <= "\u11ff" for c in text):
+        names.insert(0, "malgunbd.ttf" if bold else "malgun.ttf")
+    elif any("\u3040" <= c <= "\u30ff" for c in text):
+        names.insert(0, "YuGothB.ttc" if bold else "YuGothM.ttc")
+    elif any("\u3400" <= c <= "\u9fff" for c in text):
+        names.insert(0, "msyhbd.ttc" if bold else "msyh.ttc")
+    for name in names:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size)
+
+
+def fit(text, font, room):
+    if font.getlength(text) <= room:
+        return text
+    while text and font.getlength(text + "…") > room:
+        text = text[:-1]
+    return text.rstrip() + "…"

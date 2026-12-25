@@ -1,0 +1,5 @@
+# Your own names for songs. Write one per line, like this:
+#   what you say = the song by the artist
+# For example (without the #):
+#   the dentist song = DARE by Gorillaz
+# Save this file and it works straight away.

@@ -1,0 +1,5 @@
+# Your own names for artists. Write one per line, like this:
+#   what you say = the artist's name on Spotify
+# For example (without the #):
+#   Slim = Eminem
+# Save this file and it works straight away.
