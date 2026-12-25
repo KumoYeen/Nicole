@@ -102,7 +102,7 @@ class NowPlaying:
             return
         title, artists, art = card(song)
         print(f"(Now playing: {title} by {artists})")
-        self.overlay.show(title, f"Now playing · {artists}", art, seconds=SECONDS)
+        self.overlay.show(title, f"Now playing · {artists}", art, seconds=SECONDS, casual=True)
 
     def _was_shown(self, song):
         """Whether she has just shown it herself, because you asked for it."""

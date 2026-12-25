@@ -71,6 +71,7 @@ class Overlay:
     def __init__(self):
         self.jobs = queue.Queue()
         self.look, self.closed = None, False
+        self.casual = False  # whether what's on screen may make way for a song line
         self.heard = collections.deque(maxlen=40)  # how loud it was, and when to show that
         self.spoken = {}  # when each word of the message is spoken, by its number
         self.spoken_until = 0.0
@@ -82,6 +83,7 @@ class Overlay:
 
     def bubble(self, face="happy"):
         """Open with a wave that moves with your voice, while listening."""
+        self.casual = False
         self.jobs.put(("listen", face))
 
     def hear(self, block):
@@ -93,9 +95,10 @@ class Overlay:
 
     def think(self):
         """Show just her face in a round bubble, while working on a request."""
+        self.casual = False
         self.jobs.put("wonder")
 
-    def show(self, title, subtitle="", art_url=None, seconds=6, face="happy"):
+    def show(self, title, subtitle="", art_url=None, seconds=6, face="happy", casual=False):
         """Open to show a message. It closes again after the given number of seconds.
 
         A cover image takes the place of her face."""
@@ -105,7 +108,7 @@ class Overlay:
                 art = Image.open(io.BytesIO(requests.get(art_url, timeout=5).content)).convert("RGB")
             except (requests.RequestException, OSError):
                 pass  # no cover is fine
-        self.spoken, self.spoken_until = {}, 0.0
+        self.spoken, self.spoken_until, self.casual = {}, 0.0, casual
         self.jobs.put((title, subtitle, art, seconds, face, self.spoken))
 
     def follow(self, word, starts, end):

@@ -65,6 +65,7 @@ To test without a microphone, run `run.bat --type`.
 - "Like this song" also works on YouTube Music. Your likes there are kept in `youtube liked.json` in her data folder, and brought up to
   date while the YouTube Music window is open. "Play my YouTube likes" plays them all.
 - When the music goes on to another song, the bar shows it for a few seconds. Turn that off with `SHOW = False` at the top of `nowplaying.py`.
+- Your own lines can show in the bar at a moment you pick in a song: click her icon, then **Song lines**, and write `song | time | line`.
 - If she says a name wrong, write how it sounds in `Pronunciations.txt`.
 - She starts when you sign in to Windows. To stop that, turn off Noelle in Task Manager under Startup apps.
 - She updates herself from GitHub a minute after she starts, and every four hours. Files you changed yourself are left alone. Turn it off with

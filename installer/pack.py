@@ -102,7 +102,7 @@ def build(who):
     for file in sorted(APP.rglob("*")):
         inside = file.relative_to(APP)
         if not file.is_file() or {"installer", "mockups", "original", "__pycache__"} & set(inside.parts) or file.suffix == ".zip" \
-                or file.name in ("files.json", "nicole says the names.wav"):
+                or file.name in ("files.json", "Song lines.txt", "nicole says the names.wav"):
             continue
         name, data = inside.as_posix(), file.read_bytes()
         if name in YOURS:  # only the explanation, not your names

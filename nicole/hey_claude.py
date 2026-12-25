@@ -42,6 +42,7 @@ import pronounce
 import quick
 import rules
 import sheet
+import songlines
 from brain import make_brain
 from ears import HOTKEY_LETTER, WAKE_WORD, Ears, MusicDimmer
 from liked import alike, simplify
@@ -315,6 +316,7 @@ def show_in_tray():
     icon = tray.Tray([("What she heard", lambda: os.startfile(LOG)),
                       ("Artist names", lambda: os.startfile(names)),
                       ("Song names", lambda: os.startfile(songs)),
+                      ("Song lines", lambda: os.startfile(songlines.FILE)),
                       ("Load changes", lambda: icon.update.set())], leave)
     return icon
 
@@ -346,6 +348,7 @@ def listen(brain, icon=None, engines=None):
     spotify.before_playing, audiobooks.before_playing = audiobooks.make_way, spotify.pause_all  # one thing at a time
     threading.Thread(target=refresh_liked, args=(spotify,), daemon=True).start()
     nowplaying.NowPlaying(spotify, overlay)
+    songlines.SongLines(spotify, overlay)
     if icon:
         online.Updates(spotify, icon)
     if not ears.register_hotkey():
@@ -398,6 +401,8 @@ def listen(brain, icon=None, engines=None):
         icon.say('Listening for "Nicole"' if WAKE_WORD else f"Hold Ctrl+Alt+{HOTKEY_LETTER} to talk")
     if icon and not any(words == "Song names" for words, _ in icon.items):  # the icon is from before an update
         icon.items.insert(2, ("Song names", lambda: os.startfile(Path(__file__).parent / "Song names.txt")))
+    if icon and not any(words == "Song lines" for words, _ in icon.items):
+        icon.items.insert(3, ("Song lines", lambda: os.startfile(songlines.FILE)))
     interruption, keep = None, False
     while True:
         try:
