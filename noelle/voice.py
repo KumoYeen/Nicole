@@ -2,6 +2,7 @@
 import os
 import random
 import re
+import threading
 import time
 import wave
 from pathlib import Path
@@ -34,6 +35,7 @@ class Voice:
         self.played = []  # (when, sound, rate) of what she is saying now, to tell it from your voice
         model, voices = data_folder / "kokoro/kokoro-v1.0.onnx", data_folder / "kokoro/voices-v1.0.bin"
         self.kokoro = self.windows = None
+        self.chime_ends = 0.0
         self.hushed, self.playing, self.rate, self.started = False, None, 24000, 0.0
         self.listen_for_key = lambda: False  # whether the hotkey was pressed
         try:
@@ -90,9 +92,10 @@ class Voice:
             if self.hushed:
                 raise Interrupted
             try:
-                if not sd.get_stream().active:
-                    return
+                playing = sd.get_stream().active
             except RuntimeError:  # nothing has been played yet
+                playing = False
+            if not playing and time.perf_counter() >= self.chime_ends:
                 return
             time.sleep(0.01)
 
@@ -110,13 +113,21 @@ class Voice:
         self.hushed, self.playing, self.played = False, None, []
 
     def chime(self, interrupted=False):
-        """Play the sound that means she's listening, without waiting for it to finish."""
+        """Play the sound that means she's listening, without waiting for it to finish.
+
+        It has a stream of its own, because sd.play cuts off what is still playing, such as when she says "Mhm?"."""
         sound = self.interrupted_sound if interrupted else self.listening_sound
         if sound:
-            try:
-                sd.play(*sound)
-            except sd.PortAudioError as error:
-                print(f"   Couldn't play the listening sound: {error}")
+            self.chime_ends = time.perf_counter() + len(sound[0]) / sound[1]
+            threading.Thread(target=self._play_whole, args=sound, daemon=True).start()
+
+    def _play_whole(self, sound, rate):
+        try:
+            with sd.OutputStream(rate, channels=1, dtype="float32") as stream:
+                stream.write(sound.reshape(-1, 1))  # leaving the block waits for the last bit
+        except sd.PortAudioError as error:
+            self.chime_ends = 0.0
+            print(f"   Couldn't play the listening sound: {error}")
 
     def mhm(self):
         """Say "Mhm?" or "Uh-huh?" without waiting for it to finish."""
