@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 from liked import alike, short_names, simplify
+from spotify import card
 
 FILE = Path(__file__).parent / "Song lines.txt"
 EARLY = 0.8  # seconds; the bar needs a moment to open
@@ -69,7 +70,7 @@ class Player:
 
     def __init__(self):
         from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
-        self.manager = Manager.request_async().get()
+        self.manager, self.ends = Manager.request_async().get(), None
 
     def now(self):
         """(title, artist, seconds), or None if nothing plays."""
@@ -79,6 +80,7 @@ class Player:
                 continue
             song, line = session.try_get_media_properties_async().get(), session.get_timeline_properties()
             since = (datetime.datetime.now(datetime.timezone.utc) - line.last_updated_time).total_seconds()
+            self.ends = line.end_time.total_seconds()
             return song.title, song.artist, line.position.total_seconds() + max(since, 0)
         return None
 
@@ -123,9 +125,11 @@ class SongLines:
                         for number, (when, last, words) in enumerate(mine):
                             if before < when <= at:
                                 later = [other[0] for other in mine[number + 1:] if other[0] > when]
-                                starts = pace(words.split(), last - when if last else None)
+                                starts = pace(re.sub("^glitch:", "", words, flags=re.I).split(), last - when if last else None)
                                 began = time.perf_counter() + when - (at - EARLY)
-                                self._show(words, min(starts[-1] + STAY, later[0] - when + 0.5 if later else 60), [began + s for s in starts])
+                                broken = words.lower().startswith("glitch:")
+                                self._show(words, min(starts[-1] + STAY, later[0] - when + 0.5 if later else 60), [began + s for s in starts],
+                                           (title, began + max((getattr(self.player, "ends", None) or 0) - when, starts[-1] + 1)) if broken else None)
                     before = at
                 time.sleep(0.15 if now and mine else 1)
             except ImportError as error:
@@ -136,9 +140,15 @@ class SongLines:
                 self.player = None
                 time.sleep(10)
 
-    def _show(self, words, stay, times):
+    def _show(self, words, stay, times, glitch):
         """Only when the bar is free, or has a line or the song's name on it. She never cuts off an answer."""
         if (self.overlay.look or not self.overlay.jobs.empty()) and not self.overlay.casual:
             return
+        words = re.sub(r"^glitch:\s*", "", words, flags=re.I)
         print(f"(Song line: {words})")
-        self.overlay.show(words, seconds=stay, casual="line", words=times)
+        if glitch:  # it falls apart into the next song, which is often from the same album
+            track = next((s["track"] for s in self.music.liked.songs if s["track"]["name"] == glitch[0]), None)
+            images = track and track["album"].get("images")
+            if images:
+                threading.Thread(target=self.overlay.cover, args=(card(track)[2],), daemon=True).start()
+        self.overlay.show(words, seconds=stay, casual="line", words=times, glitch=glitch and glitch[1])

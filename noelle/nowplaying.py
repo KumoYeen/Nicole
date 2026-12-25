@@ -79,7 +79,7 @@ class NowPlaying:
     def _run(self):
         self.seen, before = self._playing(), {}  # what was already on is no news
         while not self.music.replaced:
-            time.sleep(0.2 if self._after_line() else CHECK_EVERY)
+            time.sleep(0.05 if self._after_line() else CHECK_EVERY)
             try:
                 now, line = self._playing(), self._after_line()
                 for place, song in now.items():

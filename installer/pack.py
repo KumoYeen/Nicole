@@ -79,7 +79,7 @@ def noelle(name, text):
                 self.sweep.after = self._compose(self.look, self.behind_now, now)
 """, "")
         text = re.sub(r"(?m)^(?:BLOCK|GREENS) = .*\n", "", text)
-        text = re.sub(r", way = (APPEAR|SWAP|OPEN|VANISH), \"\w+\"", r" = \1", text)
+        text = re.sub(r", way = (APPEAR|SWAP|OPEN|VANISH|GLITCH_SWAP), \"\w+\"", r" = \1", text)
         text = swap(text, "new, length, way = None, VANISH, \"vanish\"", "new, length = None, VANISH")
         text = swap(text, "SPRAY = 64, 52        # room to the left of the bar and below it for loose blocks", "SPRAY = 0, 0")
     if name == "jokes.py":

@@ -29,6 +29,8 @@ STAY = 2.5            # seconds a message stays after its last word
 GREETING, GREETING_WIDTH = "What can I help you with?", 330
 # The wave that moves with your voice. For Siri's own colours: (40, 120, 255), (255, 45, 85), (50, 215, 130)
 WAVE = np.array([(20, 190, 95), (150, 240, 60), (30, 200, 215)], np.float32) / 255  # red, green, blue
+GLITCH, GLITCH_BLOCK, GLITCH_SWAP = 1.0, 5.55, 0.2  # how strong: 0.5 is light, 1.8 is wild; block size; seconds
+GLITCH_COLOURS = np.array([(98, 184, 31), (143, 240, 77), (221, 255, 201)], np.float32) / 255  # blue, green, red
 WORD = 0.16           # seconds a word of a song line takes to scroll in
 LINE = 18             # height of a line in a scrolling message
 SPRAY = 0, 0
@@ -73,6 +75,7 @@ class Overlay:
         self.jobs = queue.Queue()
         self.look, self.closed = None, False
         self.casual = False  # whether what's on screen may make way for a song line; "line" when it is one
+        self.kept, self.glitch = (None, None), None
         self.heard = collections.deque(maxlen=40)  # how loud it was, and when to show that
         self.spoken = {}  # when each word of the message is spoken, by its number
         self.spoken_until = 0.0
@@ -99,19 +102,23 @@ class Overlay:
         self.casual = False
         self.jobs.put("wonder")
 
-    def show(self, title, subtitle="", art_url=None, seconds=6, face="happy", casual=False, words=None):
+    def show(self, title, subtitle="", art_url=None, seconds=6, face="happy", casual=False, words=None, glitch=None):
         """Open to show a message. It closes again after the given number of seconds.
 
         A cover image takes the place of her face. With words, the times at which each word of the title is heard
-        (as in time.perf_counter), they scroll by one at a time."""
-        art = None
-        if art_url:
-            try:
-                art = Image.open(io.BytesIO(requests.get(art_url, timeout=5).content)).convert("RGB")
-            except (requests.RequestException, OSError):
-                pass  # no cover is fine
+        (as in time.perf_counter), they scroll by one at a time. With glitch, the time the song ends, they break up instead."""
+        art = self.cover(art_url)
         self.spoken, self.spoken_until, self.casual = {}, 0.0, casual
-        self.jobs.put((title, subtitle, art, seconds, face, self.spoken, words))
+        self.jobs.put((title, subtitle, art, seconds, face, self.spoken, words, glitch))
+
+    def cover(self, address):
+        """A cover, which is kept in case the next song is from the same album. None if it can't be had."""
+        if address and address != self.kept[0]:
+            try:
+                self.kept = address, Image.open(io.BytesIO(requests.get(address, timeout=5).content)).convert("RGB")
+            except (requests.RequestException, OSError):
+                return None  # no cover is fine
+        return self.kept[1] if address else None
 
     def follow(self, word, starts, end):
         """Scroll a long message along with the voice. Voice.say calls this for each sentence."""
@@ -164,7 +171,7 @@ class Overlay:
             self._tick()
             while user32.PeekMessageW(ctypes.byref(note), None, 0, 0, 1):
                 user32.DispatchMessageW(ctypes.byref(note))
-            wait = 0.016 if self.sweep or self.look and (self.look.scroll or self.look.wave or self.look.ticker) else 0.033
+            wait = 0.016 if self.sweep or self.look and (self.look.scroll or self.look.wave or self.look.ticker or self.glitch) else 0.033
             time.sleep(max(0.004, wait - (time.perf_counter() - began)))
 
     def _px(self, n):
@@ -247,6 +254,11 @@ class Overlay:
     def _apply(self, job, now):
         """Start changing to a new look."""
         old, self.hide_at = self.look, None
+        falling_apart = bool(self.glitch and old and old.ticker and self.casual is True and job)  # into the next song
+        if falling_apart:
+            self.glitch.left = now
+        else:
+            self.glitch = None
         if job is None:
             if not old:
                 return
@@ -265,12 +277,14 @@ class Overlay:
                     return
                 new = self._make_look(self.h, face=job, busy=True)
             else:
-                title, subtitle, art, seconds, face, spoken, words = job
+                title, subtitle, art, seconds, face, spoken, words, glitch = job
                 self.hide_at = now + seconds
                 self._write(title, subtitle, art)
                 ticker = self._prepare_words(title.split(), words) if words else None
                 new = self._make_look(self.open_width, self.text, self.icon, face)
                 new.ticker = ticker
+                if ticker and glitch:
+                    ticker.glitch, self.glitch = True, SimpleNamespace(times=words, ends=glitch, left=None)
                 new.scroll = self.scroll
                 if new.scroll:
                     new.scroll.spoken = spoken
@@ -280,6 +294,8 @@ class Overlay:
                 length = SWAP
             else:
                 length = OPEN
+            if falling_apart:
+                length = GLITCH_SWAP
         self.old, self.look = old, new
         self.behind_now = self._blurred()
         self.sweep = SimpleNamespace(length=length)
@@ -303,6 +319,8 @@ class Overlay:
             if not (self.look.scroll or self.look.wave or self.look.ticker) or now - self.blurred_at > 0.1:  # smooth scrolling matters more than what's behind
                 self.behind_now, self.blurred_at = self._blurred(), now
             bar[:] = self._compose(self.look, self.behind_now, now)
+        if self.glitch:
+            self._break_up(canvas, now)
 
         self.output.pixels[:] = (np.clip(canvas, 0, 1) * 255).astype(np.uint8)
         size, origin = (ctypes.c_long * 2)(*self.size), (ctypes.c_long * 2)(0, 0)
@@ -501,6 +519,76 @@ class Overlay:
         layer[..., 3] = letters + shade * (1 - letters)
         return layer
 
+    def _glitch_power(self, now):
+        """How broken the bar is: a burst at each word, more and more towards the end of the song, and settling after it."""
+        glitch = self.glitch
+        if glitch.left:
+            since = now - glitch.left
+            return 0.5 if 1.35 < since < 1.45 else 1.5 * max(1 - since / 0.5, 0) ** 1.5  # with one last twitch
+        heard = sum(now >= when - 0.04 for when in glitch.times) - 1
+        if heard < 0:
+            return 0.5
+        burst = 0.95 * max(1 - (now - glitch.times[heard] + 0.04) / 0.2, 0)
+        power = max(burst, 0.1 + 0.14 * heard / max(len(glitch.times) - 1, 1))
+        if heard == len(glitch.times) - 1:
+            power = max(power, 1.5 * min(max((now - glitch.ends + 0.75) / 0.75, 0), 1) ** 1.6)
+        return power
+
+    def _break_up(self, canvas, now):
+        """Rows jump sideways, blocks get mixed up, and red and blue come apart."""
+        power = self._glitch_power(now) * GLITCH
+        if self.glitch.left and now - self.glitch.left > 1.5:
+            self.glitch = None
+        if power <= 0.02:
+            return
+        dice, block = np.random.default_rng(int(now * 15)), max(3, self._px(GLITCH_BLOCK))  # each mess holds for a moment
+        height, width = canvas.shape[:2]
+        whole, y = canvas.copy(), 0
+
+        def shifted(picture, by):
+            moved = np.zeros_like(picture)
+            if by > 0:
+                moved[:, by:] = picture[:, :-by]
+            elif by < 0:
+                moved[:, :by] = picture[:, -by:]
+            else:
+                moved[:] = picture
+            return moved
+
+        while y < self.full[1]:
+            rows, jump = block * int(dice.integers(1, 4)), round((dice.random() - 0.5) * 12 * power) * block
+            if dice.random() < power * 0.5:
+                canvas[y:y + rows] = shifted(whole[y:y + rows], jump)
+            y += rows
+
+        look = self.look or self.old
+        left, top = self.spray[0] + (look.left if look else 0), self.pad
+        down, across = self.h // block, max((width - self.pad - left) // block, 1)
+        groups, each = dice.random((down // 2 + 1, across // 3 + 1)).repeat(2, 0).repeat(3, 1)[:down, :across], dice.random((down, across))
+        for row, column in zip(*np.nonzero((groups < power * 0.13) | (groups > 1 - power * 0.1) | (each < power * 0.035))):
+            y, x = top + row * block, left + column * block
+            spot = canvas[y:y + block, x:x + block]
+            if each[row, column] < power * 0.035:
+                spot[:-1, :-1, :3], spot[:-1, :-1, 3] = GLITCH_COLOURS[dice.integers(3)], 1
+            elif groups[row, column] < 0.5:  # another piece of the bar
+                other_y = min(max(y + int(dice.integers(-3, 4)) * block, 0), height - block)
+                other_x = min(max(x + int(dice.integers(-7, 8)) * block, 0), width - block)
+                spot[:] = whole[other_y:other_y + block, other_x:other_x + block][:spot.shape[0], :spot.shape[1]]
+            else:  # without its detail
+                spot[:] = whole[y + block // 2, min(x + block // 2, width - 1)]
+
+        apart = round(power * (4 + dice.random() * 12) * self.scale / 2.9)
+        if apart:
+            red, blue = shifted(canvas[..., 2:], -apart), shifted(canvas[..., [0, 3]], apart)
+            np.maximum(canvas[..., 2], red[..., 0], out=canvas[..., 2])
+            np.maximum(canvas[..., 0], blue[..., 0], out=canvas[..., 0])
+            np.maximum(canvas[..., 3], np.maximum(red[..., 1], blue[..., 1]), out=canvas[..., 3])
+        for number in range(int(power * 16)):  # loose blocks around it
+            size = block if number % 4 == 0 else max(2, round(block * 0.6))
+            x, y = left - 2 * block + int(dice.integers(across + 4)) * block, int(dice.integers((self.full[1] + self.spray[1] // 2) // block)) * block
+            spot = canvas[max(y, 0):y + size, max(x, 0):max(x + size, 0)]
+            spot[..., :3], spot[..., 3] = GLITCH_COLOURS[number % 3] * 0.75, 0.75
+
     def _prepare_words(self, words, times):
         """Draw each word of a song line on its own, and make the bar fit the longest one."""
         left, end = self._px(74), self._px(28)
@@ -514,7 +602,7 @@ class Overlay:
             shade = Image.new("RGBA", letters.size, (0, 0, 0, 0))
             shade.putalpha(letters.getchannel("A").filter(ImageFilter.GaussianBlur(2 * self.scale)).point(lambda a: a // 2))
             layers.append(self._to_layer(Image.alpha_composite(shade, letters)))
-        return SimpleNamespace(layers=layers, times=times, left=left)
+        return SimpleNamespace(layers=layers, times=times, left=left, glitch=False)
 
     def _draw_words(self, inside, ticker, now):
         """The word that is heard now scrolls in from below, and pushes the one before it out at the top."""
@@ -522,6 +610,15 @@ class Overlay:
         if heard < 0:
             return
         part = min((now - ticker.times[heard] + WORD / 2) / WORD, 1)
+        if ticker.glitch:  # block by block instead
+            layer, size = ticker.layers[heard], max(3, self._px(GLITCH_BLOCK))
+            if heard and part < 1:
+                blocks = np.random.default_rng(heard).random((layer.shape[0] // size + 1, layer.shape[1] // size + 1)) < part
+                there = blocks.repeat(size, 0).repeat(size, 1)[:layer.shape[0], :layer.shape[1], None]
+                layer = np.where(there, layer, ticker.layers[heard - 1])
+            target = inside[:, ticker.left:ticker.left + layer.shape[1]]
+            self._blend(target, layer[:, :target.shape[1]])
+            return
         part = part * part * (3 - 2 * part)
         for number, up, strength in ((heard - 1, part, 1 - part), (heard, part - 1, part)):
             if number < 0 or strength <= 0:
