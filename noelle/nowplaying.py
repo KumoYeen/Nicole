@@ -79,18 +79,23 @@ class NowPlaying:
     def _run(self):
         self.seen, before = self._playing(), {}  # what was already on is no news
         while not self.music.replaced:
-            time.sleep(CHECK_EVERY)
+            time.sleep(0.2 if self._after_line() else CHECK_EVERY)
             try:
-                now = self._playing()
+                now, line = self._playing(), self._after_line()
                 for place, song in now.items():
                     # Only once it has settled, so skipping five songs shows the last one, and only while the bar is free.
-                    if song != self.seen.get(place) and song == before.get(place) and not self.overlay.look:
+                    # A song line makes way at once, so the end of one song runs into the next.
+                    if song != self.seen.get(place) and (line or song == before.get(place) and not self.overlay.look):
                         self.seen[place] = song
                         self._show(place, song)
                 before = now
             except Exception as error:  # nothing here is worth stopping for
                 print(f"   Couldn't show the new song: {type(error).__name__}: {error}")
                 time.sleep(10)
+
+    def _after_line(self):
+        """Whether a song line is in the bar now."""
+        return self.overlay.casual == "line" and bool(self.overlay.look) and self.overlay.jobs.empty()
 
     def _show(self, place, found):
         if place == "youtube":

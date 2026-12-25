@@ -122,4 +122,4 @@ class SongLines:
         if (self.overlay.look or not self.overlay.jobs.empty()) and not self.overlay.casual:
             return
         print(f"(Song line: {words})")
-        self.overlay.show(words, seconds=seconds, casual=True)
+        self.overlay.show(words, seconds=seconds, casual="line")

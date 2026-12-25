@@ -73,7 +73,7 @@ class Overlay:
     def __init__(self):
         self.jobs = queue.Queue()
         self.look, self.closed = None, False
-        self.casual = False  # whether what's on screen may make way for a song line
+        self.casual = False  # whether what's on screen may make way for a song line; "line" when it is one
         self.heard = collections.deque(maxlen=40)  # how loud it was, and when to show that
         self.spoken = {}  # when each word of the message is spoken, by its number
         self.spoken_until = 0.0
