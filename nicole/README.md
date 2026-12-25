@@ -68,6 +68,10 @@ To test without a microphone, run `run.bat --type`.
 - Your own lines can show in the bar at a moment you pick in a song: click her icon, then **Song lines**, and write `song | time | line`.
   The words scroll by one at a time. `1:05-1:07` also says when the last word comes.
   `glitch: ...` breaks up into the next song. `wild glitch cat.png: Hey Hey` is wilder, with `pictures/cat.png` jumping on each word.
+- She can read your Gmail: click her icon, then **Email**, and follow the three steps. Then ask "do I have any new emails?", "read the second
+  one", "any emails from Mom?" or "has my package shipped?". She can only read. Nothing is sent, deleted or marked as read, and what your
+  emails say isn't written in her log. It does show on her bar, so also when you share your screen. The login is in `email login.bin` in her
+  data folder, locked to your Windows account. With `USE = "claude"` in `brain.py`, the emails she sums up are sent to Claude.
 - If she says a name wrong, write how it sounds in `Pronunciations.txt`.
 - She starts when you sign in to Windows. To stop that, turn off Nicole in Task Manager under Startup apps.
 - She updates herself from GitHub a minute after she starts, and every four hours. Files you changed yourself are left alone. Turn it off with

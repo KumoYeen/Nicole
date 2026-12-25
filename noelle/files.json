@@ -1,6 +1,6 @@
 {
  "from": "https://raw.githubusercontent.com/KumoYeen/Nicole/main/noelle/",
- "version": 1798223058,
+ "version": 1798235489,
  "files": {
   "audiobooks.py": "136b7a2352b37c5d774e45a8b1ccea256bf763f4d326f34defd87aa560941fe8",
   "behind.py": "a44b41b3f59d010f6ba0b8e3e74b2e0b9e10737c02fda2fce8d012159bf61ee6",
@@ -9,7 +9,8 @@
   "ears.py": "0cb2bae39a7270f10affeb48f83c6ba15ceb387f5c97bc15813c46633c8ec5b5",
   "echo.py": "8977b3e906477706f92b23097a42edcd39ef0c6cbb1fede078fcfaaa9311a5ab",
   "flstudio.py": "a9912eade3bed43f21668ac247c7ecad82b4ab0f1ce6102280c0a0d8a896f47e",
-  "hey_claude.py": "5083cc24e3cac453da8071d5fd16ccf4dd4e5525a0626df9da3596dbf25f6058",
+  "hey_claude.py": "e0241f8029df42b70ff7859c3938358cd834f62027b3f04381faa6fcbbb21968",
+  "inbox.py": "8126a817dd1a5ae2cd779be2efbb150462d31646c14191c07f4a45f927fa92b1",
   "jokes.py": "8b00aa012ee9c1333edff8e39cb3cf0c122659e0e77fee7ba58638a85f06dac9",
   "liked.py": "978304cfe1be953eeff589ca6bb8c08eab5265963d1901542ee58d6745dde5b4",
   "live.py": "5d847c545fa28ac8404e12bea185567962528720038865c345ff4bd3ae685cc9",
@@ -19,7 +20,7 @@
   "overlay.py": "11a67b78816503eb0e24e52ccfe7df65c71525eb85bbc7aa94ec5895e64a8028",
   "pronounce.py": "3ea960c093a3506d397b9b36b664e8446af3b43994ce19b7c511939e21922e57",
   "quick.py": "6382f318901291ab4611cd6ae97c5781ed50a160367f15400d5f3f2940b2d12c",
-  "README.md": "3c1c66d74777ff2eff44cbd56bee404abe977274cac2c19c7c0d55c85fde92d5",
+  "README.md": "73841818ae94033f436add5e98d219ed108f8f3fc43c1c3669905a91d91c5b3e",
   "requirements.txt": "9c2b6e56d43363c5bd5d5b44036091f7a03616d188d3e15276a74f8c742f6664",
   "rules/srd-5.2.1.txt": "6e58871f84cb674b926855a1b01d3dbc38b22828422492bad8c05efebc64affd",
   "rules.py": "229913966fcc45a6d57522e8af1e9a84b36dd9cbd707b47a32fc043a4ed72ebe",

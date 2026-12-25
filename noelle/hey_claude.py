@@ -38,6 +38,7 @@ import sounddevice as sd
 import audiobooks
 import dice
 import flstudio
+import inbox
 import jokes
 import nicknames
 import nowplaying
@@ -71,6 +72,13 @@ def setup(spotify):
 
 def answer(brain, text):
     """Return (reply, speak). Simple requests skip the language model, and stay quiet when they work."""
+    try:
+        told = INBOX.answer(brain, text)
+    except (requests.RequestException, anthropic.AnthropicError) as error:
+        print(f"   {type(error).__name__}")
+        told = "I found the email, but I can't reach the model that sums it up."
+    if told:
+        return told, True
     told = audiobooks.control(text)
     if told:
         reply, speak, did = told
@@ -106,6 +114,7 @@ def answer(brain, text):
 RULES = rules.Rules()
 SHEET = sheet.Sheet(DATA, RULES)
 FL = flstudio.Manual(DATA)
+INBOX = inbox.Inbox(DATA)
 
 
 def ask_brain(brain, text):
@@ -321,6 +330,7 @@ def menu():
             ("Artist names", lambda: os.startfile(names)),
             ("Song names", lambda: os.startfile(songs)),
             ("Song lines", lambda: os.startfile(songlines.FILE)),
+            ("Email", INBOX.open_window),
             ("Load changes", lambda: menu.icon.update.set())], leave
 
 
@@ -525,7 +535,7 @@ def listen(brain, icon=None, engines=None):
             reply = ask_which(spotify, ears, voice, overlay, dimmer)
             if not reply:
                 continue
-        print(f"Noelle: {reply}")
+        print("Noelle: (something from your email)" if INBOX.private else f"Noelle: {reply}")
         reply = reply.split(". Other matches")[0]
         if spotify.song_changed:
             interruption = talk(reply, lambda: show_song(brain, voice, overlay, reply, before and before["uri"]))

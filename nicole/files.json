@@ -1,6 +1,6 @@
 {
  "from": "https://raw.githubusercontent.com/KumoYeen/Nicole/main/nicole/",
- "version": 1798223057,
+ "version": 1798235489,
  "files": {
   "audiobooks.py": "136b7a2352b37c5d774e45a8b1ccea256bf763f4d326f34defd87aa560941fe8",
   "behind.py": "317c2ce76d53871f48535bf71d6b4e1bc274b3f36e181679effac75a7c45247d",
@@ -15,7 +15,8 @@
   "faces/wonder.png": "636a254d4dd8800fb4ebcd8d3ade7c90736569498484ec73db177f442bb9de27",
   "faces/worried.png": "068612cef42be3489aa705dafb24b87ca951a42044b6882bd3918aae4f5f1192",
   "flstudio.py": "5f7085ded6b3290cc98ae563fd46b17d45f94a602af6e54eb8cb853958a87f45",
-  "hey_claude.py": "1bc12ed1bbe9527681cca3e27833f33414f8f489bf7c2c693db68cbe1eee3849",
+  "hey_claude.py": "0a4e9c472ec2d1a79705bdfc4ad5d676947090c479076b1cd5c2b1061d7f4380",
+  "inbox.py": "7db6e4ec12e77cc072412e39bcf45f138815ff6eabbd666ce8ef49629e273e6b",
   "jokes.py": "ca0c597910e160211645830a87ad888b2598af4d9446fcd5946c2169b5576bf0",
   "liked.py": "978304cfe1be953eeff589ca6bb8c08eab5265963d1901542ee58d6745dde5b4",
   "live.py": "5d847c545fa28ac8404e12bea185567962528720038865c345ff4bd3ae685cc9",
@@ -26,7 +27,7 @@
   "pictures/crack.png": "3bb2217150c2a44205ef3a0cd4063019003d2d0ed2a7bd844dc8a769410f63e4",
   "pronounce.py": "3ea960c093a3506d397b9b36b664e8446af3b43994ce19b7c511939e21922e57",
   "quick.py": "7e40163b26907d53ab6f5af4f2da2d9944ee154f6288d978ad21328c49c4a8f8",
-  "README.md": "3b39cd941bfe9c5d15d5c8c25b8032844903b403d7b9c38c1ca2f2f7d2fa34ac",
+  "README.md": "336dafb3a24e20691192a2d8946bfb485eb89309121594e7edbd2299e45cb2a6",
   "requirements.txt": "9c2b6e56d43363c5bd5d5b44036091f7a03616d188d3e15276a74f8c742f6664",
   "rules/srd-5.2.1.txt": "6e58871f84cb674b926855a1b01d3dbc38b22828422492bad8c05efebc64affd",
   "rules.py": "67dd1dc436be9a0eab6a9909cd2a2058384d96fa4c3229cc836973aa1bfd1548",
