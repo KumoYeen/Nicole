@@ -40,6 +40,8 @@ def find_new(folder=FOLDER):
     known = json.loads((folder / "files.json").read_text(encoding="utf-8"))
     newest = json.loads(fetch(known["from"] + "files.json"))
     new = {}
+    if newest.get("version", 0) <= known.get("version", 0):  # GitHub shows old files for a few minutes after a change
+        return newest, new
     for name, wanted in newest["files"].items():
         if not safe(name):
             raise ValueError(f"{name} doesn't belong here")
@@ -103,6 +105,7 @@ class Updates:
                 self.look()
             except (requests.RequestException, OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
                 print(f"   Couldn't update: {type(error).__name__}: {error}")
+                wait = 900  # GitHub may still be handing out a mix of old and new files
 
     def look(self):
         newest, new = find_new()

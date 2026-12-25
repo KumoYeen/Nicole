@@ -10,32 +10,49 @@ from pathlib import Path
 from liked import alike, short_names, simplify
 
 FILE = Path(__file__).parent / "Song lines.txt"
-EARLY = 0.3  # seconds; the bar needs a moment to open
-STAY = 5  # seconds, unless the next line comes sooner
+EARLY = 0.8  # seconds; the bar needs a moment to open
+STAY = 4  # seconds after the last word, unless the next line comes sooner
 HELP = """# Lines that show in the bar at a certain moment in a song. Write one per line, like this:
 #   song | time | what to show
 # For example (without the #):
 #   Never Gonna Give You Up | 0:43 | here it comes
 # If two songs have the same name, add the artist: DARE by Gorillaz | 1:05 | ...
 # Spotify shows the time at the bottom while a song plays. 1:05.5 works too, for half a second later.
+# The words scroll by one at a time. If they go too fast or too slow, say when the last word comes: 1:05-1:07.5
 # Save this file and it works straight away.
 
 """
 
 
 def read(text):
-    """The lines in the file, as [(song, artist, seconds, words)]."""
+    """The lines in the file, as [(song, seconds, seconds of the last word or None, words)]."""
     lines = []
     for line in text.splitlines():
         parts = [part.strip() for part in line.split("|", 2)]
         if line.lstrip().startswith("#") or len(parts) < 3 or not parts[0] or not parts[2]:
             continue
-        clock = re.fullmatch(r"(?:(\d+):)?(\d+):(\d+(?:[.,]\d+)?)", parts[1])
-        if not clock:
+        times = [seconds(part.strip()) for part in re.split("[-–]", parts[1])]
+        if None in times or len(times) > 2 or times[-1] < times[0]:
             continue
-        seconds = int(clock[1] or 0) * 3600 + int(clock[2]) * 60 + float(clock[3].replace(",", "."))
-        lines.append((parts[0], seconds, parts[2]))
+        lines.append((parts[0], times[0], times[1] if len(times) == 2 else None, parts[2]))
     return lines
+
+
+def seconds(clock):
+    """1:05.5 as seconds, or None if it isn't a time."""
+    found = re.fullmatch(r"(?:(\d+):)?(\d+):(\d+(?:[.,]\d+)?)", clock)
+    return int(found[1] or 0) * 3600 + int(found[2]) * 60 + float(found[3].replace(",", ".")) if found else None
+
+
+def pace(words, last=None):
+    """When each word starts, in seconds after the first. last is when the last one does, if that's known."""
+    starts, at = [], 0.0
+    for word in words:
+        starts.append(at)
+        at += 0.1 + 0.18 * max(len(re.findall(r"[aeiouy]+", word.lower())), 1) + (0.2 if word[-1] in ",.;:!?…" else 0)
+    if last and starts[-1]:
+        starts = [start * last / starts[-1] for start in starts]
+    return starts
 
 
 def is_song(wanted, title, artist):
@@ -100,13 +117,15 @@ class SongLines:
                         if not song or song[:2] != (title, artist):
                             before = -1.0 if at < 3 else at  # a line at 0:00 counts too
                         song = title, artist, self.written
-                        mine = sorted((when, words) for wanted, when, words in self.lines if is_song(wanted, title, artist))
+                        mine = sorted((when, last or 0, words) for wanted, when, last, words in self.lines if is_song(wanted, title, artist))
                     at += EARLY
                     if 0 < at - before < 4:  # more means you jumped ahead, less means you went back
-                        for number, (when, words) in enumerate(mine):
+                        for number, (when, last, words) in enumerate(mine):
                             if before < when <= at:
-                                later = [w for w, _ in mine[number + 1:] if w > when]
-                                self._show(words, min(max(STAY, len(words) / 14), later[0] - when + 0.5 if later else 60))
+                                later = [other[0] for other in mine[number + 1:] if other[0] > when]
+                                starts = pace(words.split(), last - when if last else None)
+                                began = time.perf_counter() + when - (at - EARLY)
+                                self._show(words, min(starts[-1] + STAY, later[0] - when + 0.5 if later else 60), [began + s for s in starts])
                     before = at
                 time.sleep(0.15 if now and mine else 1)
             except ImportError as error:
@@ -117,9 +136,9 @@ class SongLines:
                 self.player = None
                 time.sleep(10)
 
-    def _show(self, words, seconds):
+    def _show(self, words, stay, times):
         """Only when the bar is free, or has a line or the song's name on it. She never cuts off an answer."""
         if (self.overlay.look or not self.overlay.jobs.empty()) and not self.overlay.casual:
             return
         print(f"(Song line: {words})")
-        self.overlay.show(words, seconds=seconds, casual="line")
+        self.overlay.show(words, seconds=stay, casual="line", words=times)

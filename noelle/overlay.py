@@ -29,6 +29,7 @@ STAY = 2.5            # seconds a message stays after its last word
 GREETING, GREETING_WIDTH = "What can I help you with?", 330
 # The wave that moves with your voice. For Siri's own colours: (40, 120, 255), (255, 45, 85), (50, 215, 130)
 WAVE = np.array([(20, 190, 95), (150, 240, 60), (30, 200, 215)], np.float32) / 255  # red, green, blue
+WORD = 0.16           # seconds a word of a song line takes to scroll in
 LINE = 18             # height of a line in a scrolling message
 SPRAY = 0, 0
 BLUR = 3.0            # how frosted the glass is
@@ -98,10 +99,11 @@ class Overlay:
         self.casual = False
         self.jobs.put("wonder")
 
-    def show(self, title, subtitle="", art_url=None, seconds=6, face="happy", casual=False):
+    def show(self, title, subtitle="", art_url=None, seconds=6, face="happy", casual=False, words=None):
         """Open to show a message. It closes again after the given number of seconds.
 
-        A cover image takes the place of her face."""
+        A cover image takes the place of her face. With words, the times at which each word of the title is heard
+        (as in time.perf_counter), they scroll by one at a time."""
         art = None
         if art_url:
             try:
@@ -109,7 +111,7 @@ class Overlay:
             except (requests.RequestException, OSError):
                 pass  # no cover is fine
         self.spoken, self.spoken_until, self.casual = {}, 0.0, casual
-        self.jobs.put((title, subtitle, art, seconds, face, self.spoken))
+        self.jobs.put((title, subtitle, art, seconds, face, self.spoken, words))
 
     def follow(self, word, starts, end):
         """Scroll a long message along with the voice. Voice.say calls this for each sentence."""
@@ -162,7 +164,7 @@ class Overlay:
             self._tick()
             while user32.PeekMessageW(ctypes.byref(note), None, 0, 0, 1):
                 user32.DispatchMessageW(ctypes.byref(note))
-            wait = 0.016 if self.sweep or self.look and (self.look.scroll or self.look.wave) else 0.033
+            wait = 0.016 if self.sweep or self.look and (self.look.scroll or self.look.wave or self.look.ticker) else 0.033
             time.sleep(max(0.004, wait - (time.perf_counter() - began)))
 
     def _px(self, n):
@@ -211,7 +213,7 @@ class Overlay:
         from_x = np.clip(self.xx[:, start:] - self.shift_x[:, used], 0, fw - 1).astype(np.intp)
         from_y = np.clip(self.yy[:, start:] - self.shift_y[:, used], 0, fh - 1).astype(np.intp)
         return SimpleNamespace(
-            width=width, left=left, start=start, text=text, icon=icon, face=face, busy=busy, scroll=None, wave=None,
+            width=width, left=left, start=start, text=text, icon=icon, face=face, busy=busy, scroll=None, wave=None, ticker=None,
             mask=self.mask[:, used], light=self.light[:, used], shadow=self.shadow[:, used],
             source=from_y * fw + from_x)
 
@@ -263,10 +265,12 @@ class Overlay:
                     return
                 new = self._make_look(self.h, face=job, busy=True)
             else:
-                title, subtitle, art, seconds, face, spoken = job
+                title, subtitle, art, seconds, face, spoken, words = job
                 self.hide_at = now + seconds
                 self._write(title, subtitle, art)
+                ticker = self._prepare_words(title.split(), words) if words else None
                 new = self._make_look(self.open_width, self.text, self.icon, face)
+                new.ticker = ticker
                 new.scroll = self.scroll
                 if new.scroll:
                     new.scroll.spoken = spoken
@@ -296,7 +300,7 @@ class Overlay:
         if self.sweep:
             self._draw_sweep(canvas, bar, now)
         else:
-            if not (self.look.scroll or self.look.wave) or now - self.blurred_at > 0.1:  # smooth scrolling matters more than what's behind
+            if not (self.look.scroll or self.look.wave or self.look.ticker) or now - self.blurred_at > 0.1:  # smooth scrolling matters more than what's behind
                 self.behind_now, self.blurred_at = self._blurred(), now
             bar[:] = self._compose(self.look, self.behind_now, now)
 
@@ -321,7 +325,9 @@ class Overlay:
 
         left = look.left - look.start
         inside = glass[self.pad:self.pad + self.h, left:left + look.width]
-        if look.scroll:
+        if look.ticker:
+            self._draw_words(inside, look.ticker, now)
+        elif look.scroll:
             self._blend(inside, self._scrolled(look.scroll, now)[:, :look.width])
         elif look.text is not None:
             self._blend(inside, look.text[:, :look.width])
@@ -366,7 +372,7 @@ class Overlay:
         """A look, drawn at another width."""
         if width != look.width:
             resized = self._make_look(width, look.text, look.icon, look.face, look.busy)
-            resized.scroll = look.scroll
+            resized.scroll, resized.ticker = look.scroll, look.ticker
             resized.wave = look.wave if width > self._px(150) else None  # it needs some room
             look = resized
         return self._compose(look, self.behind_now, now)
@@ -494,6 +500,40 @@ class Overlay:
         layer[..., :3] = letters[..., None]
         layer[..., 3] = letters + shade * (1 - letters)
         return layer
+
+    def _prepare_words(self, words, times):
+        """Draw each word of a song line on its own, and make the bar fit the longest one."""
+        left, end = self._px(74), self._px(28)
+        font = pick_font(" ".join(words), self._px(23), True)
+        room = max(min(max(math.ceil(font.getlength(word)) for word in words), self.w - left - end), self._px(90))
+        self.open_width, self.scroll = left + room + end, None
+        layers = []
+        for word in words:
+            letters = Image.new("RGBA", (room + end, self.h), (255, 255, 255, 0))
+            ImageDraw.Draw(letters).text((room / 2, self.h / 2), fit(word, font, room), font=font, fill=(255, 255, 255, 255), anchor="mm")
+            shade = Image.new("RGBA", letters.size, (0, 0, 0, 0))
+            shade.putalpha(letters.getchannel("A").filter(ImageFilter.GaussianBlur(2 * self.scale)).point(lambda a: a // 2))
+            layers.append(self._to_layer(Image.alpha_composite(shade, letters)))
+        return SimpleNamespace(layers=layers, times=times, left=left)
+
+    def _draw_words(self, inside, ticker, now):
+        """The word that is heard now scrolls in from below, and pushes the one before it out at the top."""
+        heard = sum(now >= when - WORD / 2 for when in ticker.times) - 1
+        if heard < 0:
+            return
+        part = min((now - ticker.times[heard] + WORD / 2) / WORD, 1)
+        part = part * part * (3 - 2 * part)
+        for number, up, strength in ((heard - 1, part, 1 - part), (heard, part - 1, part)):
+            if number < 0 or strength <= 0:
+                continue
+            layer, shift = ticker.layers[number], round(up * self.h * 0.62)
+            target = inside[:, ticker.left:ticker.left + layer.shape[1]]
+            layer = layer[:, :target.shape[1]]
+            if shift >= 0:
+                target, layer = target[:self.h - shift], layer[shift:]
+            else:
+                target, layer = target[-shift:], layer[:self.h + shift]
+            self._blend(target, layer * strength)
 
     def _write(self, title, subtitle, art):
         """Draw the words with a soft shadow, and work out how far to open for them."""

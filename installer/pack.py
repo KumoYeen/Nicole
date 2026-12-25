@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -74,7 +75,7 @@ def noelle(name, text):
         text = between(text, "    def _order(", "    def _look_behind(", "")
         text = between(text, "        # Both pictures are made once", "        self.sweep.began = time.perf_counter()",
                        "        self.behind_now = self._blurred()\n        self.sweep = SimpleNamespace(length=length)\n")
-        text = swap(text, """            if self.look and self.look.wave:  # it already moves while it's appearing
+        text = swap(text, """            if self.look and (self.look.wave or self.look.ticker):  # it already moves while it's appearing
                 self.sweep.after = self._compose(self.look, self.behind_now, now)
 """, "")
         text = re.sub(r"(?m)^(?:BLOCK|GREENS) = .*\n", "", text)
@@ -119,7 +120,7 @@ def build(who):
         files["faces/tray.ico"] = (HERE / "noelle" / "tray.ico").read_bytes()
         files["sounds/listening.wav"] = (HERE / "noelle" / "listening.wav").read_bytes()  # when she hears her name
     listed = {name: hashlib.sha256(data).hexdigest() for name, data in files.items() if name not in YOURS}
-    files["files.json"] = json.dumps({"from": f"{WEB}{who}/", "files": listed}, indent=1).encode()
+    files["files.json"] = json.dumps({"from": f"{WEB}{who}/", "version": int(time.time()), "files": listed}, indent=1).encode()
     return files
 
 

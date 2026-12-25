@@ -24,7 +24,7 @@
         """A look, drawn at another width."""
         if width != look.width:
             resized = self._make_look(width, look.text, look.icon, look.face, look.busy)
-            resized.scroll = look.scroll
+            resized.scroll, resized.ticker = look.scroll, look.ticker
             resized.wave = look.wave if width > self._px(150) else None  # it needs some room
             look = resized
         return self._compose(look, self.behind_now, now)
