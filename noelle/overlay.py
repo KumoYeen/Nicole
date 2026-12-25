@@ -23,6 +23,8 @@ import numpy as np
 import requests
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
+from behind import Behind
+
 # ---- look (sizes are for a 100% scaled screen) ----
 WIDTH, HEIGHT, MARGIN = 420, 68, 14  # WIDTH is the most it opens; short messages open less
 APPEAR, SWAP, OPEN, VANISH = 0.35, 0.25, 0.4, 0.35  # how long each change takes, in seconds
@@ -48,7 +50,6 @@ for function, result, arguments in (
         (user32.GetDC, H, [H]),
         (user32.CreateWindowExW, H, [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD] + [I] * 4 + [H] * 4),
         (user32.SetWindowPos, wintypes.BOOL, [H, H] + [I] * 4 + [wintypes.UINT]),
-        (user32.SetWindowDisplayAffinity, wintypes.BOOL, [H, wintypes.DWORD]),
         (user32.UpdateLayeredWindow, wintypes.BOOL, [H, H, ctypes.c_void_p, ctypes.c_void_p, H, ctypes.c_void_p,
                                                      wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]),
         (gdi32.CreateCompatibleDC, H, [H]), (gdi32.SelectObject, H, [H, H]),
@@ -148,8 +149,9 @@ class Overlay:
         # Transparent, clicks pass through, never takes the keyboard, on top, not in the taskbar or Alt+Tab.
         self.window = user32.CreateWindowExW(0x80000 | 0x20 | 0x08000000 | 0x8 | 0x80, "Static", "Noelle", 0x80000000,
                                              self.x - self.spray[0], self.y, *self.size, None, None, None, None)
-        # Hidden from screen capture, so the bar doesn't see itself. Without that, use one still picture.
-        self.live = bool(user32.SetWindowDisplayAffinity(self.window, 0x11))
+        # Sees the screen without the bar itself. If that doesn't work here, the glass uses one still picture.
+        self.window_behind, self.try_again = None, 0.0
+        self._watch_behind()
 
         self.screen = user32.GetDC(None)
         self.behind, self.output = Bitmap(*self.full), Bitmap(*self.size)
@@ -167,6 +169,8 @@ class Overlay:
         while True:
             began = time.perf_counter()
             if self.closed:
+                if self.live:
+                    self.window_behind.close()
                 user32.DestroyWindow(self.window)
                 return
             self._tick()
@@ -293,10 +297,24 @@ class Overlay:
         self.sweep = SimpleNamespace(length=length)
         self.sweep.began = time.perf_counter()
 
+    def _watch_behind(self):
+        try:
+            self.window_behind = Behind(self.window, *self.full)
+        except (OSError, AttributeError):
+            self.try_again = time.perf_counter() + 0.25  # during a swap, the other one's bar still has it
+        self.live = bool(self.window_behind)
+
     def _look_behind(self):
+        if self.live:
+            seen = self.window_behind.look(self.x, self.y)
+            if seen is not None:
+                self.behind.pixels[:] = seen
+            return
         gdi32.BitBlt(self.behind.dc, 0, 0, *self.full, self.screen, self.x, self.y, 0x00CC0020)
 
     def _blurred(self):
+        if not self.live and time.perf_counter() > self.try_again:
+            self._watch_behind()
         if self.live:
             self._look_behind()
         picture = Image.fromarray(self.behind.pixels[..., :3]).filter(ImageFilter.GaussianBlur(BLUR * self.scale))

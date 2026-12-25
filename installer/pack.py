@@ -72,7 +72,7 @@ def noelle(name, text):
         text = between(text, "    def _prepare_blocks(", "    def _make_look(", "")
         text = between(text, "        # Which blocks the pill covers\n", "        start = max(left - self.pad, 0)", "        left = self.pad + cut\n")
         text = swap(text, " covers=covers,", "")
-        text = between(text, "    def _order(", "    def _look_behind(", "")
+        text = between(text, "    def _order(", "    def _watch_behind(", "")
         text = between(text, "        # Both pictures are made once", "        self.sweep.began = time.perf_counter()",
                        "        self.behind_now = self._blurred()\n        self.sweep = SimpleNamespace(length=length)\n")
         text = swap(text, """            if self.look and (self.look.wave or self.look.ticker):  # it already moves while it's appearing
