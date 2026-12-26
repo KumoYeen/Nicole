@@ -5,6 +5,10 @@ Say **"Nicole, play ..."** ("Hey Nicole" and "Hey Claude" work too), or hold **C
 - "Play Bohemian Rhapsody by Queen"
 - "Put on my gym playlist" / "Play my liked songs"
 - "Queue Blinding Lights"
+- After a song, Spotify goes on with songs like it. Say "Nicole, mix it up" once to give her the permission this needs. She keeps two
+  private playlists for it ("Nicole's mix" and "Nicole's mix 2"), which take turns. Until then, and with Autoplay off in Spotify's settings, it isn't mixed.
+- "Play DARE with the album" goes on with the album instead. "Always play DARE with its album" remembers that, and "stop playing DARE with its
+  album" undoes it. The list is `Album songs.txt` in `%USERPROFILE%\.hey-claude`.
 - "Play Half Blood by slayr" plays the whole album. If the album has a song with the same name, it asks which one you mean
 - "Call this song X", "when I say X, I mean the song Y" or "Y is short for X" gives a song your own name (`Song names.txt`). Abbreviations
   in your likes work by themselves: "pretty young thing" plays "P.Y.T.", and "wait for you" plays "WAIT FOR U".

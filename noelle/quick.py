@@ -2,6 +2,8 @@
 import difflib
 import re
 
+from mix import split_album
+
 FIXED = [
     (r"(pause|stop)( it| this| (the |this )?(music|song))?", "control", ("pause",)),
     (r"(resume|continue|unpause|play)( it| (the )?music)?", "control", ("resume",)),
@@ -41,6 +43,14 @@ def parse(text):
     if found := re.fullmatch(r"(?:queue|cue)(?: up)? (.+)", text, re.I):
         return "queue", (found[1], "")
 
+    if re.fullmatch(r"(?:always )?(?:mix it up|mix (?:up )?(?:my |the )?(?:songs|music)|(?:play|go on with|continue with) (?:similar songs|songs like it)(?: after(?:wards)?| next)?)|(?:re)?connect (?:to )?spotify(?: again)?", text, re.I):
+        return "mix_songs", ()
+    if found := re.fullmatch(r"(always|never|don'?t always|stop always|stop) play(?:ing)? (.+)", text, re.I):
+        name, _, album = split_album(found[2])
+        if album:
+            name = "" if re.fullmatch(r"(?:this|that|it)(?: (?:song|track|one))?", name, re.I) else re.sub(r"^(?:the )?song ", "", name, flags=re.I)
+            return "keep_album", (name, found[1].lower() == "always")
+
     found = re.fullmatch(r"(?:play|put on) (.+)", text, re.I)
     if not found:
         return None
@@ -49,6 +59,8 @@ def parse(text):
     if youtube:
         request = parse("play " + wanted[:youtube.start()])
         return request and (request[0], (*request[1][:2], (request[1][2] + " on YouTube").strip()))
+    if split_album(wanted)[2] and not re.match(r"(?:something|anything|that|this|it|another|the same)\b", wanted, re.I):
+        return "play", ("song", re.sub(r"^(?:the |a )?song ", "", wanted, flags=re.I), "")
     if re.match(r"(something|anything|that|this|it|another|the same)\b", wanted, re.I):
         return None  # needs some thought
     if found := re.fullmatch(r"(?:my |the |a )?(.+?) playlist", wanted, re.I):

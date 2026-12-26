@@ -15,12 +15,13 @@ from pathlib import Path
 import requests
 
 from liked import LikedSongs, album_entry, alike, best_match, simplify, track_entry, ways_to_read
+from mix import ABOUT, NAMES, Mix
 from nicknames import ArtistNames, SongNames
 from pronounce import clean_title
 
 REDIRECT_PORT = 8765
 REDIRECT_URI = f"http://127.0.0.1:{REDIRECT_PORT}/callback"
-SCOPES = "user-read-playback-state user-modify-playback-state playlist-read-private user-library-read user-library-modify"
+SCOPES = "user-read-playback-state user-modify-playback-state playlist-read-private user-library-read user-library-modify playlist-modify-private"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 API = "https://api.spotify.com/v1"
 
@@ -42,10 +43,10 @@ class Waiting(SpotifyError):
 
 
 class NeedsPermission(SpotifyError):
-    """Spotify has to ask the user before this app may change their Liked Songs."""
+    """Spotify has to ask the user before this app may add this song to their Liked Songs, or without a song, before it may make her mix."""
 
-    def __init__(self, song):
-        super().__init__("I need your permission to change your Liked Songs.")
+    def __init__(self, song=None):
+        super().__init__("I need your permission to change your Liked Songs." if song else "I need your permission to make a playlist.")
         self.song = song
 
 
@@ -61,6 +62,7 @@ class Spotify:
         self.searches = {}
         self.wait_file = token_file.parent / "spotify wait.json"  # when each kind of request may be made again
         self.waits = json.loads(self.wait_file.read_text()) if self.wait_file.exists() else {}
+        self.mix, self.with_album, self.repeat = Mix(token_file.parent), False, None  # with_album is set when a request says so
         self.choice = None  # {"album", "song"} when it has to ask which one was meant
         self.asked_to_play = False  # set when a request started something new, not just skipped
         self.token = json.loads(token_file.read_text()) if token_file.exists() else None
@@ -300,9 +302,68 @@ class Spotify:
         return f"Now playing {describe(self.choice['song'])}"
 
     def _play_song(self, song):
-        # Playing inside its album means music carries on after the song.
-        self._start({"context_uri": song["album"]["uri"], "offset": {"uri": song["uri"]}}, "")
+        # Something has to come after the song: songs like it, or the rest of its album.
+        with_album, self.with_album = self.with_album, False
+        if with_album or self.mix.keeps_album(song) or not self._play_mix(song):
+            self._start({"context_uri": song["album"]["uri"], "offset": {"uri": song["uri"]}}, "")
         self.started = song
+
+    def _play_mix(self, song):
+        """Play the song from one of her own playlists, so that Spotify adds songs like it. Returns whether that worked."""
+        if not self._may_mix():
+            return False
+        lists = self.mix.playlists
+        turn = 1 - self.mix.last  # Spotify keeps its similar songs until another playlist needs some, so two take turns
+        try:
+            if lists[turn]:
+                try:
+                    self._fill(lists[turn], song)
+                except Waiting:
+                    raise
+                except SpotifyError as error:
+                    if "(404)" not in str(error):
+                        raise
+                    lists[turn] = None  # it's gone, so make another
+            if not lists[turn]:
+                lists[turn] = self._call("POST", "/me/playlists", None, {"name": NAMES[turn], "description": ABOUT, "public": False})["id"]
+                self.mix.save(lists, 1 - turn)
+                self._fill(lists[turn], song)
+            self._start({"context_uri": f"spotify:playlist:{lists[turn]}", "offset": {"position": 0}}, "")
+            self.mix.save(lists, turn)
+        except SpotifyError as error:
+            print(f"   [mix] {error}")
+            return False
+        if self.repeat == "context":  # or it would be this one song forever
+            try:
+                self._call("PUT", "/me/player/repeat", {"state": "off"})
+                self.repeat = "off"
+            except SpotifyError as error:
+                print(f"   [mix] {error}")
+        return True
+
+    def _fill(self, playlist, song):
+        self._call("PUT", f"/playlists/{playlist}/items", None, {"uris": [song["uri"]]})
+
+    def _may_mix(self):
+        return "playlist-modify-private" in self.token.get("scope", "")
+
+    def mix_songs(self):
+        """Ask for the permission that the mix needs, once."""
+        if not self._may_mix():
+            raise NeedsPermission()
+        return "After a song, I play songs like it"
+
+    def keep_album(self, name, keep=True):
+        """Remember that a song always goes on with its album, or not anymore. Without a name it's the song that's on."""
+        if name:
+            found = self._find_tracks(self.names.fill_in(name), "")
+            song = found[0] if found else None
+        else:
+            song = self.current_song()
+        if not song or not song.get("artists") or song["uri"].startswith("youtube:"):
+            raise SpotifyError(f"No song found for {name}" if name else "No Spotify song is playing right now.")
+        self.mix.keep_album(song, keep)
+        return f"{clean_title(song['name'])} will play {'with its album' if keep else 'with songs like it'}"
 
     def _play_album(self, album):
         # Start at the first song, even with shuffle on.
@@ -367,6 +428,7 @@ class Spotify:
 
     def current_song(self):
         state = self._call("GET", "/me/player")
+        self.repeat = state and state.get("repeat_state")
         return state.get("item") if state else None
 
     def like_song(self):

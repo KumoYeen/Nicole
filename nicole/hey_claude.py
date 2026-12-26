@@ -276,19 +276,19 @@ def call(who, spotify, ears, voice, overlay, dimmer):
 
 
 def like_with_permission(spotify, voice, overlay, song):
-    """Open Spotify's permission page, then like the song. Only needed the first time."""
-    question = "I need your permission to like songs. Press Agree in your browser."
+    """Open Spotify's permission page, then like the song. Without a song, it's for her mix. Only needed the first time."""
+    question = f"I need your permission to {'like songs' if song else 'make my mix'}. Press Agree in your browser."
     print(f"Nicole: {question}")
-    overlay.show("Press Agree in your browser", "So I can add to your Liked Songs", seconds=20, face="wonder")
+    overlay.show("Press Agree in your browser", "So I can add to your Liked Songs" if song else "So I can go on with similar songs", seconds=20, face="wonder")
     voice.say(question)
     try:
         spotify.login(spotify.token["client_id"])
-        return spotify.like(song), False
+        return (spotify.like(song) if song else spotify.mix_songs()), False
     except SpotifyError as error:
         return str(error), True
     except (requests.RequestException, OSError) as error:
         print(f"   {error}")
-        return "Sorry, that didn't work. The song wasn't added.", True
+        return "Sorry, that didn't work." + (" The song wasn't added." if song else ""), True
 
 
 def is_liked(spotify, song):

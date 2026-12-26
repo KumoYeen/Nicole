@@ -10,6 +10,7 @@ from pathlib import Path
 import requests
 
 from liked import LikedSongs, alike, best_match, liked_entry, short_names, simplify, track_entry, ways_to_read
+from mix import split_album
 from spotify import Spotify, SpotifyError, Waiting, describe
 
 ASKED = re.compile(r"(?:^|[, ]+)(?:on|from|in|using|with) (?:you ?tube|yt)(?: music)?$", re.I)
@@ -276,6 +277,9 @@ class Music(Spotify):
 
     def play(self, kind, name, artist):
         only, self.only_youtube = self.only_youtube, False
+        name, artist, self.with_album = split_album(name, artist)
+        if self.with_album and kind == "track":
+            kind = "song"
         for text in (name, artist):
             only = only or bool(ASKED.search(text))
         name, artist = ASKED.sub("", name), ASKED.sub("", artist)
