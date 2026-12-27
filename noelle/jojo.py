@@ -34,7 +34,7 @@ WHO = {"jotaro": r"jotaro|jotro|jodero|jotarro|jotarou|joe ?taro|jo taro", "josu
        "giorno": r"giorno|jiorno|jorno|georno|georgno|gior no|journo", "jolyne": r"jolyne|jolene|joleen|joline|jolynn?|jolin|jolyon|jo ?lyn",
        "jonathan": r"jonathan|johnathan|jonathon", "joseph": r"joseph|josef", "johnny": r"johnny|johnnie|jonny"}
 SURE = "jotaro", "josuke", "giorno", "jolyne"
-THEME, MISHEARD = r"themes?(?: songs?| music)?", r"s?teams?|steams?|s?teens?|scenes?|seams?|seems?|theems?|themed"
+THEME, MISHEARD = r"themes?(?: songs?| music)?", r"s?teams?|steams?|s?teens?|scenes?|seams?|seems?|theems?|themed|names?|them|things?|thin|beams?|dreams?|memes?|seen|fee?ms?|deems?|fiends?"
 NUMBERS = dict(one=1, two=2, to=2, too=2, three=3, four=4, five=5, six=6, seven=7, eight=8, nine=9, **{"for": 4})
 SEASONS = {"phantom blood": 1, "battle tendency": 2, "stardust crusaders": 3, "diamond is unbreakable": 4, "golden wind": 5, "vento aureo": 5,
            "stone ocean": 6, "steel ball run": 7, "jojolion": 8}
