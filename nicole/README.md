@@ -12,6 +12,8 @@ Say **"Nicole, play ..."** ("Hey Nicole" and "Hey Claude" work too), or hold **C
 - "Play Half Blood by slayr" plays the whole album. If the album has a song with the same name, it asks which one you mean
 - "Call this song X", "when I say X, I mean the song Y" or "Y is short for X" gives a song your own name (`Song names.txt`). Abbreviations
   in your likes work by themselves: "pretty young thing" plays "P.Y.T.", and "wait for you" plays "WAIT FOR U".
+- "Play Jotaro's theme" works for every JoJo: Jonathan, Joseph, Jotaro, Josuke, Giorno, Jolyne and Johnny. "Jotaro's Part 4 theme" and
+  "Joseph's Part 3 theme" are there too. The bar shows them by that name. The list is in `jojo.py`.
 - "Call this artist Slim", "call Eminem Slim", "set a custom name for Eminem to Slim" or "when I say Slim, I mean Eminem" gives an artist your
   own name. She understands it, and says it herself. You can also edit `Artist names.txt`.
 - "Like this song" adds what's playing to your Liked Songs. The first time, Spotify asks for your permission.

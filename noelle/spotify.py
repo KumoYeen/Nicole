@@ -14,6 +14,7 @@ from pathlib import Path
 
 import requests
 
+import jojo
 from liked import LikedSongs, album_entry, alike, best_match, simplify, track_entry, ways_to_read
 from mix import ABOUT, NAMES, Mix
 from nicknames import ArtistNames, SongNames
@@ -188,6 +189,9 @@ class Spotify:
 
     def _find_tracks(self, name, artist):
         """Tracks that fit, best first. A liked song beats Spotify's own search."""
+        theme = jojo.find(name, artist)
+        if theme:
+            return [theme]
         liked = self.liked.find(name, artist)
         if liked:
             print("   (from your liked songs)")
@@ -458,6 +462,12 @@ def card(item):
     """Title, artists and cover image address, for showing on screen."""
     images = item.get("album", item).get("images") or [{"url": None}]
     return item["name"], ", ".join(a["name"] for a in item.get("artists", [])), images[-2:][0]["url"]
+
+
+def shown(item):
+    """What card() gives, but a JoJo theme goes by its character: "Jotaro's theme"."""
+    title, artists, art = card(item)
+    return jojo.theme_of(item) or title, artists, art
 
 
 def describe(item):

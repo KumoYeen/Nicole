@@ -1,6 +1,7 @@
 """Your own names for artists and songs, kept in "Artist names.txt" and "Song names.txt"."""
 import re
 
+import jojo
 from liked import alike, simplify
 
 HELP = """# Your own names for artists. Write one per line, like this:
@@ -95,7 +96,7 @@ class SongNames(ArtistNames):
         """What to call a song out loud: your newest name for it, or else its title."""
         real = f"{song['name']} by {song['artists'][0]['name']}"
         mine = self.spoken(real)
-        return song["name"] if mine == real else mine
+        return mine if mine != real else jojo.theme_of(song) or song["name"]
 
 
 ARTIST = r"(?:artist|singer|rapper|band|group|musician|guy|person)"
@@ -103,8 +104,8 @@ THIS = rf"(?:(?:this|the|that|the current) {ARTIST}|him|her|them)"
 NAME = r"(?:custom |own |new )?(?:nick ?name|name)"
 
 
-GIVE = r"(?:set|make|give|add|use|change|save|put|create|assign)(?: up)?"
-LINK = r",? (?:to be|to|as|called|of|is|it's|and call it)[, ]+"
+GIVE = r"(?:set|make|have|give|add|use|change|save|put|create|assign)(?: up)?"
+LINK = r"[,.?!]? (?:to be|to|as|called|of|is|it's|and call it|(?:and )?(?:have|let) it be|(?:and )?make it)[, ]+"
 HELP_NAMING = 'Try it like this: "call the song", then its title, then your name for it. Or play it, and say "call this song", and your name.'
 
 
@@ -124,7 +125,7 @@ def named(text):
             rest = parts["rest"]
             pairs = [(rest[:link.start()], rest[link.end():]) for link in re.finditer(LINK, rest, re.I)]
             # "as" and "called" are seldom part of a title, but "to" and "of" often are.
-            return sorted((p for p in pairs if p[0] and p[1]), key=lambda p: not re.match(r",? (?:as|called|to be|and call it)\b", rest[len(p[0]):], re.I))
+            return sorted((p for p in pairs if p[0] and p[1]), key=lambda p: not re.match(r"[,.?!]? (?:as|called|to be|and call it|(?:and )?(?:have|let) it be|(?:and )?make it)\b", rest[len(p[0]):], re.I))
     return []
 
 

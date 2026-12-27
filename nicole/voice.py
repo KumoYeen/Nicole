@@ -17,7 +17,8 @@ MIX = {}  # other voices to mix in, with how much of each: {"af_sarah": 0.25}
 SPEED = 1.0
 SOUNDS = Path(__file__).parent / "sounds"  # listening.wav plays when she wakes up; delete it for silence
 PRONUNCIATIONS = Path(os.environ.get("HEY_CLAUDE_FROM") or Path(__file__).parent) / "Pronunciations.txt"  # names she would get wrong
-KNOWN = {"noelle": "/noʊˈɛl/", "as read": "/æz ɹˈɛd/"}  # said like "no L"; Pronunciations.txt can change it
+KNOWN = {"noelle": "/noʊˈɛl/", "as read": "/æz ɹˈɛd/",
+         "jotaro": "/ʤˈoʊtəɹˌoʊ/", "josuke": "/ʤˈoʊskeɪ/", "giorno": "/ʤˈɔɹnoʊ/", "jolyne": "/ʤoʊlˈin/"}  # said like "no L"; Pronunciations.txt can change it
 MHM = "mhˈʌm."  # as sounds, because Kokoro spells out the letters of "Mhm"
 
 
@@ -89,6 +90,11 @@ class Voice:
             ending = ("s" if sound[-1] in "ptkfθ" else "ɪz" if sound[-1] in "szʃʒ" else "z") if found[2] else ""
             said, at = said + rest(text[at:found.start()]) + sound + ending, found.end()
         return said + rest(text[at:])
+
+    def sounds_of(self, text):
+        """The sounds of a name in English, or your own way if it's in Pronunciations.txt."""
+        names = own_sounds()
+        return self._with_names(text, names) if re.search(names_in(names), text, re.I) else self.phonemize(text, "en-us")
 
     def _play(self, sound, rate):
         if self.hushed:

@@ -9,7 +9,7 @@ from ctypes import wintypes
 import requests
 
 from liked import alike, simplify
-from spotify import Spotify, SpotifyError, card
+from spotify import Spotify, SpotifyError, shown
 from youtube import as_song
 
 SHOW = True  # False = never show it
@@ -105,7 +105,7 @@ class NowPlaying:
             song = self._spotify_song(*found)
         if self._was_shown(song) or self.music.replaced:
             return
-        title, artists, art = card(song)
+        title, artists, art = shown(song)
         print(f"(Now playing: {title} by {artists})")
         self.overlay.show(title, f"Now playing · {artists}", art, seconds=SECONDS, casual=True)
 

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import requests
 
+import jojo
 from liked import LikedSongs, alike, best_match, liked_entry, short_names, simplify, track_entry, ways_to_read
 from mix import split_album
 from spotify import Spotify, SpotifyError, Waiting, describe
@@ -286,6 +287,17 @@ class Music(Spotify):
         mine = self.song_names.song(name) if kind in ("track", "song", "album") else None
         if mine:
             kind, (name, artist) = "song", mine
+        elif kind in ("track", "song") and (who := jojo.asked(name)):
+            theme = jojo.find(name, artist)
+            if theme and not only:
+                self._play_song(theme)
+                return f"Now playing {jojo.theme_of(theme)} by {theme['artists'][0]['name']}"
+            if theme:
+                name, artist = theme["name"], theme["artists"][0]["name"]
+            elif not only and not artist:
+                raise SpotifyError(f"I don't know a Part {who[1]} theme for {who[0].title()}. Try it with \"on YouTube\".")
+        elif kind in ("track", "song"):
+            name = jojo.not_jolyne(name)
         real_artist, real_name = self.names.artist(artist) or artist, self.names.fill_in(name)
         if kind == "liked_songs" and not only:
             try:

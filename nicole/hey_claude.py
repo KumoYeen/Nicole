@@ -42,6 +42,7 @@ import calls
 import dice
 import flstudio
 import inbox
+import jojo
 import jokes
 import nicknames
 import nowplaying
@@ -56,7 +57,7 @@ from brain import make_brain
 from ears import HOTKEY_LETTER, WAKE_WORD, Ears, MusicDimmer
 from liked import alike, simplify
 from overlay import Overlay
-from spotify import REDIRECT_URI, NeedsPermission, SpotifyError, card
+from spotify import REDIRECT_URI, NeedsPermission, SpotifyError, card, shown
 from voice import Interrupted, Voice
 from youtube import Music
 
@@ -314,7 +315,7 @@ def show_song(brain, voice, overlay, reply, last_uri):
         overlay.show(reply)
         return
     spotify.last_shown = song
-    overlay.show(*card(song), seconds=8)
+    overlay.show(*shown(song), seconds=8)
     if spotify.asked_to_play and not is_liked(spotify, song):
         title, artist = (sayable(name, song, brain, voice) for name in
                          (pronounce.clean_title(spotify.song_names.title(song)), spotify.names.spoken(song["artists"][0]["name"])))
@@ -331,7 +332,7 @@ def sayable(name, song, brain, voice):
             return pronounce.read(name, language, voice.phonemize).phonemes
     except (requests.RequestException, anthropic.APIError, RuntimeError, KeyError) as error:
         print(f"   {type(error).__name__}: {error}")
-    return pronounce.tidy(voice.phonemize(name, "en-us"))
+    return pronounce.tidy(voice.sounds_of(name))
 
 
 def refresh_liked(spotify):
@@ -446,7 +447,7 @@ def listen(brain, icon=None, engines=None):
             raise update.Wanted
         TIMERS.check()
     ears.leave, ears.always = leave, lambda: TIMERS.check(overlay, late=3)  # a TV that talks on and on doesn't hold it back
-    ears.also_listen_for = lambda: (SWAP_HINT if icon else "") + audiobooks.listen_for() + FL.listen_for() + SHEET.listen_for() + CONTACTS.listen_for()
+    ears.also_listen_for = lambda: (SWAP_HINT if icon else "") + audiobooks.listen_for() + FL.listen_for() + SHEET.listen_for() + CONTACTS.listen_for() + jojo.HINT
     ears.on_sound = overlay.hear
     spotify = brain.spotify
     spotify.before_playing, audiobooks.before_playing = audiobooks.make_way, spotify.pause_all  # one thing at a time
