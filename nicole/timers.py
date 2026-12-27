@@ -1,5 +1,7 @@
 """Timers, alarms and reminders: "10 minute timer", "wake me up at 7", "remind me at 6 to call Mom".
 
+She also tells the time here: "what time is it?", "what day is it?", "how long until 6?"
+
 They are kept in timers.json in her data folder, so they go on after an update, a swap or a restart. She has to be running to ring."""
 import datetime
 import json
@@ -49,6 +51,7 @@ def digits(text):
     text = re.sub(rf"\b({'|'.join(TENS)})(?: ({'|'.join(ONES[1:10])}))?\b", lambda m: str(TENS[m[1].lower()] + (ONES.index(m[2].lower()) if m[2] else 0)), text, flags=re.I)
     text = re.sub(rf"\b({'|'.join(sorted(set(ONES) - {'one'}, key=len, reverse=True))})\b", lambda m: str(ONES.index(m[1].lower())), text, flags=re.I)
     text = re.sub(r"(?<=\bat )one\b|(?<=\bfor )one\b|\bone(?= (?:second|minute|hour|and a half|o'?clock|[ap]\.?m)|-?(?:minute|hour))", "1", text, flags=re.I)
+    text = re.sub(r"\b(an?|one|\d) hundred(?:(?: and)? (\d{1,2}))?\b", lambda m: str((int(m[1]) if m[1].isdigit() else 1) * 100 + int(m[2] or 0)), text, flags=re.I)
     text = re.sub(r"\b(half|quarter) (past|to) (\d{1,2})\b", lambda m: f"{int(m[3]) - (m[2].lower() == 'to') or 12}:"
                   + ("30" if m[1].lower() == "half" else "15" if m[2].lower() == "past" else "45"), text, flags=re.I)
     text = re.sub(r"\b(?:a )?half (?:an? )?hour\b", "30 minutes", text, flags=re.I)
@@ -57,7 +60,20 @@ def digits(text):
     text = re.sub(r"\ba couple(?: of)?(?= (?:min|sec|hour))", "2", text, flags=re.I)
     text = re.sub(r"\ban?(?= (?:second|minute|hour)s?\b)", "1", text, flags=re.I)
     text = re.sub(rf"\b(\d+) and a half {UNITS}", r"\1.5 \2", text, flags=re.I)
-    return re.sub(rf"\b(\d+) {UNITS} and a half\b", r"\1.5 \2", text, flags=re.I)
+    text = re.sub(rf"\b(\d+) {UNITS} and a half\b", r"\1.5 \2", text, flags=re.I)
+    return re.sub(r"\b(\d+ hours?)(?: and)? (\d{1,2})(?= timer|$)", r"\1 and \2 minutes", text, flags=re.I)  # "an hour 15"
+
+
+def hours_heard(text):
+    """A request for a timer, with the hours that were misheard: "our timer", "to our timer", "a timer for for hours"."""
+    number = rf"(?:{'|'.join(ONES + list(TENS))}|[\d.]+|an?|half|quarter|hundred)"
+    text = re.sub(r"\bour(s?)\b(?=(?: long)? timer\b| and\b|$)", r"hour\1", text, flags=re.I)
+    text = re.sub(rf"\b({number}|to|too|for) our(s?)\b", r"\1 hour\2", text, flags=re.I)
+    begins = r"(^|\bfor |\b(?:set|start|make) (?:me )?(?:an? )?)"
+    text = re.sub(rf"{begins}too? (?=(?:hour|minute|second)s?\b)", r"\g<1>2 ", text, flags=re.I)
+    text = re.sub(rf"{begins}for (?=(?:hour|minute|second)(?:s\b| timer\b))(?!(?<=timer for )hour)", r"\g<1>4 ", text, flags=re.I)
+    return re.sub(r"(?:(\S+) )?\bhour(?=(?: long)? timer\b| and\b|$)",  # "hour timer" is for one hour
+                  lambda m: m[0] if m[1] and re.fullmatch(number, m[1], re.I) else f"{m[1] or ''} 1 hour".strip(), text, flags=re.I)
 
 
 def length_in(text):
@@ -120,6 +136,67 @@ def to_you(words):
     return re.sub(r"[\w']+", lambda m: swap.get(m[0].lower(), m[0]), words)
 
 
+ASK = r"(?:(?:do you (?:know|have)|(?:can you )?tell me|give me|check|what(?:'s|s| is)?) )"
+RIGHT_NOW = r"(?: is it| it is)?(?: right now| now| currently| here| today)?"
+THE_TIME = re.compile(rf"{ASK}{{1,2}}(?:the )?(?:current |exact |right |real |actual )?time{RIGHT_NOW}|(?:the )?time(?: check| is it)", re.I)
+THE_DAY = re.compile(rf"{ASK}{{1,2}}(?:the |today'?s )?(?:current )?(?:day(?: of the week)?|date|(?P<year>year))(?: is today| today is)?{RIGHT_NOW}|today'?s date", re.I)
+ELSEWHERE = re.compile(r"(?:what(?:'s|s| is) the (?:current )?time|what time is it)(?: right now| now)? in (?!\d|an?\b)(?P<place>.+)", re.I)
+IN_A_WHILE = re.compile(r"what time (?:will|would) it be (?:in )?(?P<a>.+?)(?: from now)?", re.I)
+UNTIL = re.compile(r"how (?:long|much time|many (?:hours|minutes))(?: (?:is|do i have|is it|is there))?(?: left)? (?:until|till|til|before)(?: it's| it is)? (?P<a>.+)", re.I)
+
+MONTHS = "january february march april may june july august september october november december".split()
+HOLIDAYS = {"christmas eve": (12, 24), "christmas": (12, 25), "christmas day": (12, 25), "new year's eve": (12, 31), "new year's": (1, 1), "new year's day": (1, 1),
+            "new year": (1, 1), "valentine's day": (2, 14), "valentine's": (2, 14), "halloween": (10, 31)}
+DAYS_UNTIL = re.compile(r"how (?:many days|long)(?: is it| are there| do i have)?(?: left)? (?:until|till|til|to|before) (?:the )?(?P<a>.+)", re.I)
+
+
+def days_until(name, today):
+    """How many days it is until Friday, Christmas or January 5, or None."""
+    name = re.sub(r"\b(new year|valentine)s\b", r"\1's", name.lower().replace("’", "'"))
+    if name in DAYS:
+        return (DAYS.index(name) - today.weekday()) % 7 or 7
+    date = re.fullmatch(rf"({'|'.join(MONTHS)}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?", name)
+    month, day = HOLIDAYS.get(name) or (date and (MONTHS.index(date[1]) + 1, int(date[2]))) or (0, 0)
+    for year in range(today.year, today.year + 9):  # February 29 isn't in every year
+        try:
+            when = datetime.date(year, month, day)
+        except ValueError:
+            continue
+        if when >= today:
+            return (when - today).days
+    return None
+
+
+def tell_time(text, now):
+    """The answer to "what time is it?" and the like, or None."""
+    today = datetime.datetime.fromtimestamp(now)
+    if THE_TIME.fullmatch(text):
+        return f"It's {say_clock(now, now)}."
+    day = THE_DAY.fullmatch(text)
+    if day:
+        end = "th" if 10 < today.day < 14 else {1: "st", 2: "nd", 3: "rd"}.get(today.day % 10, "th")
+        return f"It's {today:%Y}." if day["year"] else f"It's {today:%A, %B} {today.day}{end}."
+    place = ELSEWHERE.fullmatch(text)
+    if place:
+        return f"I only know the time where you are. It's {say_clock(now, now)} here."
+    later = IN_A_WHILE.fullmatch(text)
+    if later:
+        seconds, rest = length_in(later["a"])
+        return f"It will be {say_clock(now + seconds, now)}." if seconds and not re.search(r"\w", rest) else None
+    until = DAYS_UNTIL.fullmatch(text)
+    days = days_until(until["a"], today.date()) if until else None
+    if days is not None:
+        name = until["a"] if until["a"].lower() == "new year" else until["a"][:1].upper() + until["a"][1:]
+        return f"{name} is today!" if not days else f"{days} day{'s' if days > 1 else ''} until {'the ' if name.lower() == 'new year' else ''}{name}."
+    until = UNTIL.fullmatch(text)
+    if until:
+        at, rest = clock_in(f"at {until['a']}", now)
+        if at and not re.search(r"\w", rest):
+            minutes = math.ceil((at - now) / 60)
+            return f"{say_length(minutes * 60)} until {say_clock(at, now)}."
+    return None
+
+
 class Timers:
     def __init__(self, folder, clock=time.time):
         self.file, self.clock, self.counted = folder / "timers.json", clock, None
@@ -149,6 +226,11 @@ class Timers:
         if NOT_MINE.match(text):
             return None
         plain, now = digits(text), self.clock()
+        told = tell_time(plain, now)
+        if told:
+            return told, "", True
+        if TIMER.search(text) and not CANCEL.match(plain) and not LEFT.search(plain):
+            plain = digits(hours_heard(text))
         if SNOOZE.match(plain) and self.rang and now - self.rang[0] < 600:
             seconds = length_in(plain)[0] or SNOOZE_FOR
             one = self.rang[1]
@@ -192,12 +274,13 @@ class Timers:
         return (when, "Alarm set", False) if kind == "alarm" else (what[:1].upper() + what[1:], f"Reminder for {when}", False)
 
     def _timer(self, text, now):
+        text = re.sub(r"\b(?:until|till|til)\b", "at", text, flags=re.I)  # "a timer until 6"
         text = re.sub(r"\bfor (\d+)$", r"for \1 minutes", text)  # "a timer for 5"
         seconds, rest = length_in(text)
         if not seconds:
-            if re.match(r"(?:set|start|make|add|give me|i need)\b|(?:an? )?timer$", text, re.I):
+            if re.match(r"(?:set|start|make|add|give me|i need)\b|(?:an? )?timer(?:$| at\b)", text, re.I):
                 at, _ = clock_in(text, now)
-                return self._add(at, "alarm", "", 0) if at else ("How long? Say it all at once, like: 10 minute timer.", "", True)
+                return self._add(at, "alarm", "", 0) if at else ("How long? Say it all at once, like: 2 hour timer.", "", True)
             return None
         if seconds > LONGEST:
             return "That's too long for a timer. Ask me for a reminder instead.", "", True

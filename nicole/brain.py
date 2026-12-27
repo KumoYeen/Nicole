@@ -8,6 +8,7 @@ from pathlib import Path
 import anthropic
 import requests
 
+import realtime
 from spotify import NeedsPermission, SpotifyError
 
 USE = "local"  # "local" = free, on this PC. "claude" = smarter, needs API credit.
@@ -19,6 +20,10 @@ MAX_STEPS = 6
 
 WANTS_JOKE = re.compile(r"\bjokes?\b|\bmake me laugh\b|\bsomething funny\b", re.I)
 JOKE = "\n\nThe user wants a joke now. Reply with only one short, dry joke that you haven't told yet. You are able to do this."  # the small model says it can't otherwise
+
+
+def the_time():
+    return time.strftime("\nIt is now %A %d %B %Y, %I:%M %p. Only mention that when it matters.", time.localtime(realtime.now()))
 
 
 def about_user():
@@ -61,7 +66,7 @@ Your reply is read aloud. Use one short sentence, or at most two when chatting o
 music, just name what is playing. If a tool reports an error, say what went wrong in simple words. Talking, \
 jokes and stories need no tool, so just do them. If the user wants something done that you have no tool for, say you can't do that yet. \
 Timers, alarms and reminders are set before a request gets to you, so if one does get here it was not understood: never say it is set, and ask \
-the user to say it like "10 minute timer" or "remind me at 6 to call Mom". You can't make calls or send texts yourself either: never say you are calling, and never ask for a \
+the user to say it like "2 hour timer" or "10 minute timer" or "remind me at 6 to call Mom". You can't make calls or send texts yourself either: never say you are calling, and never ask for a \
 phone number.""".replace("ABOUT_USER\n\n", about_user())
 
 
@@ -150,7 +155,7 @@ class Brain(Actions):
         messages = self._start(text)
         for _ in range(MAX_STEPS):
             response = self.client.messages.create(
-                model=MODEL, max_tokens=4000, system=SYSTEM + self.spotify.names.notes(), tools=TOOLS,
+                model=MODEL, max_tokens=4000, system=SYSTEM + self.spotify.names.notes() + the_time(), tools=TOOLS,
                 output_config={"effort": "low"}, messages=messages)
             messages.append({"role": "assistant", "content": response.content})
             if response.stop_reason == "tool_use":
@@ -202,7 +207,7 @@ class LocalBrain(Actions):
         messages = self._start(text)
         for _ in range(MAX_STEPS):
             response = requests.post(self.URL + "/api/chat", timeout=240, json={
-                "model": LOCAL_MODEL, "messages": [{"role": "system", "content": SYSTEM + self.spotify.names.notes() + (JOKE if WANTS_JOKE.search(text) else "")}] + messages,
+                "model": LOCAL_MODEL, "messages": [{"role": "system", "content": SYSTEM + self.spotify.names.notes() + the_time() + (JOKE if WANTS_JOKE.search(text) else "")}] + messages,
                 "tools": self.TOOLS, "stream": False, "think": False, "keep_alive": UNLOAD_AFTER,
                 "options": {"num_ctx": 4096, "num_predict": 400, "temperature": 0.3}})
             if response.status_code == 404:

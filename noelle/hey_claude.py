@@ -47,6 +47,7 @@ import nowplaying
 import online
 import pronounce
 import quick
+import realtime
 import rules
 import sheet
 import songlines
@@ -118,7 +119,7 @@ RULES = rules.Rules()
 SHEET = sheet.Sheet(DATA, RULES)
 FL = flstudio.Manual(DATA)
 INBOX = inbox.Inbox(DATA)
-TIMERS = timers.Timers(DATA)
+TIMERS = timers.Timers(DATA, realtime.now)
 CONTACTS = calls.Contacts(DATA)
 
 
